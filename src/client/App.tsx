@@ -123,7 +123,7 @@ function StudioWorkspace({
   }
 
   return (
-    <div className={`app-frame ${activeNav === 'studio' ? 'is-workbench' : ''}`}>
+    <div className="app-frame">
       <GlobalNav
         activeNav={activeNav}
         authSession={auth.session}
@@ -134,7 +134,7 @@ function StudioWorkspace({
         }}
         state={state}
       />
-      <div className={`workspace ${activeNav === 'studio' ? 'is-workbench' : ''}`}>
+      <div className="workspace">
         <div className="workspace-panel workspace-panel--workbench" hidden={activeNav !== 'studio'}>
           <Suspense fallback={<WorkbenchFallback />}>
             <Workbench

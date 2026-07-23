@@ -49,16 +49,11 @@ textarea:disabled {
 /* Global application shell */
 
 .app-frame {
-  grid-template-columns: 60px minmax(0, 1fr);
   color: var(--text-primary);
   background: var(--canvas-0);
 }
 
 .nav-rail {
-  width: 60px;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  border-right: 1px solid var(--stroke-subtle);
   background: var(--surface-chrome);
   box-shadow: var(--highlight-inset);
   backdrop-filter: blur(var(--blur-chrome)) saturate(115%);
@@ -84,22 +79,12 @@ textarea:disabled {
   background: var(--surface-selected);
 }
 
-.nav-rail nav {
-  gap: var(--space-1);
-}
-
 .nav-rail nav button {
-  width: 40px;
-  height: 40px;
   border-radius: var(--radius-control);
   color: var(--text-tertiary);
 }
 
 .nav-rail nav button::before {
-  top: 10px;
-  bottom: 10px;
-  left: -8px;
-  width: 2px;
   border-radius: var(--radius-pill);
 }
 
@@ -124,9 +109,6 @@ textarea:disabled {
 }
 
 .global-header {
-  min-height: 76px;
-  padding: var(--space-4) var(--space-8);
-  border-bottom: 1px solid var(--stroke-subtle);
   background: var(--surface-chrome);
   box-shadow: var(--highlight-inset);
   backdrop-filter: blur(var(--blur-chrome)) saturate(115%);
@@ -723,7 +705,6 @@ textarea:disabled {
 
 .workbench {
   grid-template-columns: 248px minmax(0, 1fr);
-  grid-template-rows: 52px minmax(0, 1fr);
   background: var(--canvas-0);
 }
 
@@ -732,9 +713,6 @@ textarea:disabled {
 }
 
 .workbench-topbar {
-  height: 52px;
-  padding: 0 var(--space-4);
-  border-bottom: 1px solid var(--stroke-subtle);
   background: var(--surface-chrome);
   box-shadow: var(--highlight-inset);
   backdrop-filter: blur(var(--blur-chrome)) saturate(115%);
@@ -1741,48 +1719,6 @@ textarea:disabled {
 }
 
 @media (max-width: 767px) {
-  .app-frame {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 52px minmax(0, 1fr);
-  }
-
-  .nav-rail {
-    width: 100%;
-    height: 52px;
-    padding: var(--space-1) var(--space-2);
-    border-right: 0;
-    border-bottom: 1px solid var(--stroke-subtle);
-  }
-
-  .brand-mark {
-    width: 40px;
-    height: 40px;
-  }
-
-  .nav-rail nav {
-    gap: var(--space-1);
-  }
-
-  .nav-rail nav button {
-    width: 100%;
-    max-width: 44px;
-    height: 44px;
-  }
-
-  .nav-rail nav button::before {
-    top: auto;
-    right: 10px;
-    bottom: -4px;
-    left: 10px;
-    width: auto;
-    height: 2px;
-  }
-
-  .global-header {
-    min-height: 64px;
-    padding: var(--space-3) var(--space-4);
-  }
-
   .global-header h1 {
     font-size: 20px;
     line-height: 28px;
@@ -1805,12 +1741,6 @@ textarea:disabled {
 
   .workbench {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 48px minmax(0, 1fr);
-  }
-
-  .workbench-topbar {
-    height: 48px;
-    padding: 0 var(--space-3);
   }
 
   .workbench-topbar__status > span {
@@ -2999,40 +2929,8 @@ textarea:disabled {
   }
 }
 
-/* TheSEA footage fidelity layer: preserve Content Studio behavior while matching the filmed workspace. */
-
-.app-frame.is-workbench {
-  grid-template-columns: minmax(0, 1fr) 52px;
-}
-
-.app-frame.is-workbench > .nav-rail {
-  grid-column: 2;
-  grid-row: 1;
-  width: 52px;
-  padding: 8px 6px;
-  border-right: 0;
-  border-left: 1px solid var(--stroke-subtle);
-}
-
-.app-frame.is-workbench > .nav-rail .brand-mark,
-.app-frame.is-workbench > .nav-rail nav button {
-  width: 40px;
-  height: 40px;
-}
-
-.app-frame.is-workbench > .nav-rail nav button::before {
-  right: -6px;
-  left: auto;
-}
-
-.app-frame.is-workbench > .workspace {
-  grid-column: 1;
-  grid-row: 1;
-}
-
 .workbench {
   grid-template-columns: 248px minmax(0, 1fr);
-  grid-template-rows: 60px minmax(0, 1fr);
 }
 
 .workbench.is-rail-collapsed {
@@ -3040,9 +2938,7 @@ textarea:disabled {
 }
 
 .workbench-topbar {
-  height: 60px;
   gap: 0;
-  padding: 0 18px 0 12px;
   background: rgb(14 16 20 / 96%);
   backdrop-filter: blur(18px) saturate(112%);
 }
@@ -3407,23 +3303,6 @@ textarea:disabled {
 }
 
 @media (max-width: 767px) {
-  .app-frame.is-workbench {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 52px minmax(0, 1fr);
-  }
-
-  .app-frame.is-workbench > .nav-rail {
-    width: 100%;
-    grid-column: 1;
-    grid-row: 1;
-    border-left: 0;
-  }
-
-  .app-frame.is-workbench > .workspace {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
   .workbench-topbar__brand {
     min-width: 72px;
     flex: 0 0 72px;
@@ -3858,8 +3737,6 @@ body {
 }
 
 .nav-rail {
-  width: 68px;
-  padding: 10px;
   border-right-color: rgb(255 255 255 / 8%);
   background: linear-gradient(180deg, rgb(255 255 255 / 8%), rgb(255 255 255 / 3%)), rgb(13 16 22 / 82%);
   backdrop-filter: blur(26px) saturate(128%);
@@ -3887,8 +3764,6 @@ body {
 }
 
 .nav-rail nav button {
-  width: 46px;
-  height: 46px;
   color: rgb(231 236 247 / 56%);
   transition: transform 160ms var(--ease-out), background 160ms ease, color 160ms ease, box-shadow 160ms ease;
 }
@@ -3909,7 +3784,6 @@ body {
 
 .workbench {
   grid-template-columns: 292px minmax(0, 1fr);
-  grid-template-rows: 64px minmax(0, 1fr);
 }
 
 .workbench.is-rail-collapsed {
@@ -3917,8 +3791,6 @@ body {
 }
 
 .workbench-topbar {
-  height: 64px;
-  padding: 0 20px;
   border-bottom-color: rgb(255 255 255 / 8%);
   background:
     linear-gradient(180deg, rgb(255 255 255 / 9%), rgb(255 255 255 / 3%)),
@@ -4793,21 +4665,6 @@ body {
 }
 
 @media (max-width: 767px) {
-  .nav-rail {
-    width: 100%;
-    padding: 6px 10px;
-  }
-
-  .workbench,
-  .workbench.is-rail-collapsed {
-    grid-template-rows: 54px minmax(0, 1fr);
-  }
-
-  .workbench-topbar {
-    height: 54px;
-    padding: 0 12px;
-  }
-
   .workbench-topbar__brand {
     min-width: 92px;
     flex-basis: 92px;
