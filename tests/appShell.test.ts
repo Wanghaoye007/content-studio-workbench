@@ -18,15 +18,22 @@ describe('global app shell stylesheet contract', () => {
     expect(shell).toContain('--app-nav-size: 68px;');
     expect(shell).toContain('--app-nav-mobile-size: 52px;');
     expect(shell).toContain('--app-header-size: 64px;');
-    expect(ruleBodies(shell, '.app-frame').join('\n')).toMatch(
+    const frameBody = ruleBodies(shell, '.app-frame').join('\n');
+    const desktopNavBody = ruleBodies(shell, '.app-frame > .nav-rail').join('\n');
+
+    expect(frameBody).toMatch(/height:\s*100dvh/);
+    expect(frameBody).toMatch(
       /grid-template-columns:\s*var\(--app-nav-size\) minmax\(0, 1fr\)/,
     );
-    expect(ruleBodies(shell, '.app-frame > .nav-rail').join('\n')).toMatch(
-      /grid-column:\s*1;[\s\S]*width:\s*var\(--app-nav-size\)/,
+    expect(desktopNavBody).toMatch(
+      /grid-column:\s*1;[\s\S]*grid-row:\s*1;[\s\S]*width:\s*var\(--app-nav-size\)[\s\S]*height:\s*100dvh/,
     );
     expect(ruleBodies(shell, '.app-frame > .workspace').join('\n')).toMatch(/grid-column:\s*2/);
     expect(shell).toMatch(
       /@media \(max-width: 767px\)[\s\S]*grid-template-rows:\s*var\(--app-nav-mobile-size\) minmax\(0, 1fr\)/,
+    );
+    expect(shell).toMatch(
+      /@media \(max-width: 767px\)[\s\S]*?\.app-frame > \.nav-rail\s*\{(?=[^}]*grid-column:\s*1;)(?=[^}]*grid-row:\s*1;)(?=[^}]*width:\s*100%;)(?=[^}]*height:\s*var\(--app-nav-mobile-size\);)[^}]*\}/,
     );
     expect(shell).toMatch(
       /\.global-header,[\s\S]*\.workbench-topbar\s*\{[^}]*height:\s*var\(--app-header-size\)/,
