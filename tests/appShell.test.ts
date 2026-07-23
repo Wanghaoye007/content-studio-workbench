@@ -140,4 +140,19 @@ describe('global app shell stylesheet contract', () => {
       }
     }
   });
+
+  it('keeps the mounted mobile canvas measurable while the mobile preview is shown', () => {
+    const legacy = read('src/client/styles/styles.css');
+    const reactFlowBodies = ruleBodiesContainingSelector(legacy, '.canvas-stage > .react-flow');
+
+    expect(reactFlowBodies).not.toEqual([]);
+    for (const body of reactFlowBodies) {
+      expect(body).not.toMatch(/(?:^|;)\s*display\s*:\s*none;/);
+    }
+    expect(reactFlowBodies.some((body) => /(?:^|;)\s*visibility\s*:\s*hidden;/.test(body)))
+      .toBe(true);
+    expect(legacy).toMatch(
+      /@media \(max-width: 767px\)[\s\S]*?\.canvas-stage > \.react-flow\s*\{[^}]*visibility:\s*hidden;[^}]*pointer-events:\s*none;/,
+    );
+  });
 });

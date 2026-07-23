@@ -22,6 +22,22 @@ export type NodePickerPlacement = {
   panelPlacement: PanelPlacement;
 };
 
+export function isUsableCanvasSize(size: Size): boolean {
+  return Number.isFinite(size.width)
+    && Number.isFinite(size.height)
+    && size.width > 0
+    && size.height > 0;
+}
+
+export function getCanvasFitPadding() {
+  return {
+    top: '36px',
+    right: '64px',
+    bottom: '64px',
+    left: '176px',
+  } as const;
+}
+
 export function choosePanelPlacement(
   anchor: Rect,
   viewport: Rect,

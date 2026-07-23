@@ -3672,10 +3672,14 @@ progress::-moz-progress-bar {
   .canvas-command-bar,
   .node-command-dialog,
   .context-panel,
-  .canvas-stage > .react-flow,
   .canvas-stage .react-flow__controls,
   .canvas-stage .react-flow__minimap {
     display: none;
+  }
+
+  .canvas-stage > .react-flow {
+    visibility: hidden;
+    pointer-events: none;
   }
 
   .canvas-stage {

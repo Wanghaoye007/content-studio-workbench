@@ -12,6 +12,7 @@ const appShellRoutes = ['首页', '项目', '素材库', '审核', '用量', '�
 const sourceImage = await readFile(fileURLToPath(
   new URL('../public/demo-assets/demo-product-source.png', import.meta.url),
 ));
+let activeStep = 'startup';
 const resultImage = await readFile(fileURLToPath(
   new URL('../public/demo-assets/demo-product-emerald.png', import.meta.url),
 ));
@@ -46,11 +47,40 @@ try {
   browser = await chromium.launch({ executablePath: chromeExecutable, headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
   const browserErrors = [];
+  const httpFailures = [];
+  const requestFailures = [];
+  const resourceConsoleStatuses = [];
   page.on('pageerror', (error) => {
-    browserErrors.push(`pageerror: ${error.message}`);
+    browserErrors.push(`${activeStep} pageerror: ${error.message}`);
+  });
+  page.on('response', (response) => {
+    if (response.status() < 400) return;
+    const request = response.request();
+    httpFailures.push({
+      method: request.method(),
+      pathname: new URL(response.url()).pathname,
+      status: response.status(),
+      step: activeStep,
+    });
+  });
+  page.on('requestfailed', (request) => {
+    requestFailures.push(
+      `${activeStep} ${request.method()} ${new URL(request.url()).pathname}: ${request.failure()?.errorText ?? 'unknown'}`,
+    );
   });
   page.on('console', (message) => {
-    if (message.type() === 'error') browserErrors.push(`console: ${message.text()}`);
+    if (message.type() !== 'error') return;
+    const resourceStatus = message.text().match(
+      /^Failed to load resource: the server responded with a status of (\d+)/,
+    );
+    if (resourceStatus) {
+      resourceConsoleStatuses.push(Number(resourceStatus[1]));
+      return;
+    }
+    const location = message.location();
+    browserErrors.push(
+      `${activeStep} console: ${message.text()}${location.url ? ` @ ${location.url}` : ''}`,
+    );
   });
   const api = createStatefulApi();
   await page.route('**/*', async (route) => {
@@ -246,6 +276,11 @@ try {
   await page.getByText('任务 02 · 超分').waitFor();
   if (api.submitCount !== 2) throw new Error(`任务提交数量异常：${api.submitCount}`);
 
+  assertExpectedHttpFailures(httpFailures);
+  assertResourceConsoleStatusesAreAccountedFor(resourceConsoleStatuses, httpFailures);
+  if (requestFailures.length > 0) {
+    throw new Error(`浏览器请求失败：${requestFailures.join(' | ')}`);
+  }
   if (browserErrors.length > 0) {
     throw new Error(`浏览器错误未清零：${browserErrors.join(' | ')}`);
   }
@@ -260,6 +295,38 @@ try {
 } finally {
   await browser?.close();
   await new Promise((resolve) => server.close(resolve));
+}
+
+function assertExpectedHttpFailures(failures) {
+  const expected = new Map([
+    ['login GET /api/auth/session 401', 1],
+    ['login GET /api/studio/state 404', 1],
+    ['create-project GET /api/studio/state 404', 1],
+  ]);
+  const actual = new Map();
+  for (const failure of failures) {
+    const key = `${failure.step} ${failure.method} ${failure.pathname} ${failure.status}`;
+    actual.set(key, (actual.get(key) ?? 0) + 1);
+  }
+  const unexpected = Array.from(actual.entries())
+    .filter(([key, count]) => !expected.has(key) || expected.get(key) !== count)
+    .map(([key, count]) => `${key} x${count}`);
+  const missing = Array.from(expected.entries())
+    .filter(([key, count]) => actual.get(key) !== count)
+    .map(([key, count]) => `${key} expected x${count}, actual x${actual.get(key) ?? 0}`);
+  if (unexpected.length > 0 || missing.length > 0) {
+    throw new Error(`HTTP 失败响应不符合预期：${[...unexpected, ...missing].join(' | ')}`);
+  }
+}
+
+function assertResourceConsoleStatusesAreAccountedFor(consoleStatuses, failures) {
+  const responseStatuses = new Set(failures.map((failure) => failure.status));
+  const unexplained = consoleStatuses.filter((status) => !responseStatuses.has(status));
+  if (unexplained.length > 0) {
+    throw new Error(
+      `存在无对应 HTTP 响应的资源错误：${unexplained.join(',')}`,
+    );
+  }
 }
 
 async function assertAppShellAcrossRoutes(page, viewport, mode) {
@@ -338,6 +405,9 @@ async function assertAppShellAcrossRoutes(page, viewport, mode) {
     }
 
     const mobile = viewport.width < 768;
+    if (label === '图片工作台' && !mobile) {
+      await assertSelectedCanvasInteractionBounds(page, mode);
+    }
     const minimumTarget = mobile ? 44 : 40;
     if (metrics.active.width < minimumTarget || metrics.active.height < minimumTarget) {
       throw new Error(`${mode}/${label}: 导航点击区小于 ${minimumTarget}px`);
@@ -397,6 +467,54 @@ async function assertAppShellAcrossRoutes(page, viewport, mode) {
     })[`${mode}/${label}`];
     if (captureEvidence && screenshotName) {
       await page.screenshot({ path: join(evidenceDirectory, screenshotName), fullPage: true });
+    }
+  }
+}
+
+async function assertSelectedCanvasInteractionBounds(page, mode) {
+  const margin = 16;
+  await page.waitForFunction((safeMargin) => {
+    const flow = globalThis.document.querySelector('.canvas-stage > .react-flow');
+    const card = globalThis.document.querySelector('.canvas-node.is-selected');
+    const node = card?.closest('.react-flow__node');
+    const handle = card?.querySelector('[aria-label="拖拽新增节点"]');
+    if (!flow || !node || !handle) return false;
+    const flowRect = flow.getBoundingClientRect();
+    return [node, handle].every((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.left >= flowRect.left + safeMargin
+        && rect.right <= flowRect.right - safeMargin
+        && rect.top >= flowRect.top + safeMargin
+        && rect.bottom <= flowRect.bottom - safeMargin;
+    });
+  }, margin, { timeout: 2_000 }).catch(() => undefined);
+  const metrics = await page.evaluate(() => {
+    const flow = globalThis.document.querySelector('.canvas-stage > .react-flow');
+    const card = globalThis.document.querySelector('.canvas-node.is-selected');
+    const node = card?.closest('.react-flow__node');
+    const handle = card?.querySelector('[aria-label="拖拽新增节点"]');
+    if (!flow || !node || !handle) return null;
+    const toRect = (element) => {
+      const rect = element.getBoundingClientRect();
+      return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left };
+    };
+    return {
+      flow: toRect(flow),
+      node: toRect(node),
+      handle: toRect(handle),
+    };
+  });
+  if (!metrics) throw new Error(`${mode}/图片工作台: 缺少选中节点或新增节点操作柄`);
+  for (const [name, rect] of [['选中节点', metrics.node], ['新增节点操作柄', metrics.handle]]) {
+    if (
+      rect.left < metrics.flow.left + margin
+      || rect.right > metrics.flow.right - margin
+      || rect.top < metrics.flow.top + margin
+      || rect.bottom > metrics.flow.bottom - margin
+    ) {
+      throw new Error(
+        `${mode}/图片工作台: ${name}超出画布安全区 ${JSON.stringify(metrics)}`,
+      );
     }
   }
 }
@@ -651,6 +769,12 @@ function createStatefulApi() {
         projects.unshift(created);
         return route.fulfill({ status: 201, json: { project: created } });
       }
+      if (pathname === '/api/organization/invitations' && method === 'GET') {
+        return route.fulfill({ status: 200, json: { invitations: [] } });
+      }
+      if (pathname === '/api/organization/members' && method === 'GET') {
+        return route.fulfill({ status: 200, json: { members: [] } });
+      }
       if (pathname === '/api/studio/state' && method === 'GET') {
         const snapshot = snapshots.get(activeProjectId);
         return snapshot
@@ -745,5 +869,6 @@ function mimeType(pathname) {
 }
 
 function log(step) {
+  activeStep = step;
   process.stdout.write(`[image-mvp-e2e] ${step}\n`);
 }

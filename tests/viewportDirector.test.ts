@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildFocusNodeIds,
   choosePanelPlacement,
+  getCanvasFitPadding,
+  isUsableCanvasSize,
   isUserViewportGesture,
   placeNodePicker,
   shouldApplyAutoFocus,
@@ -86,5 +88,22 @@ describe('viewport director', () => {
   it('does not treat programmatic viewport movement as a user gesture', () => {
     expect(isUserViewportGesture(null)).toBe(false);
     expect(isUserViewportGesture({ type: 'pointerdown' })).toBe(true);
+  });
+
+  it('rejects hidden and non-finite canvas sizes before fitting the viewport', () => {
+    expect(isUsableCanvasSize({ width: 912, height: 704 })).toBe(true);
+    expect(isUsableCanvasSize({ width: 0, height: 704 })).toBe(false);
+    expect(isUsableCanvasSize({ width: -1, height: 704 })).toBe(false);
+    expect(isUsableCanvasSize({ width: Number.POSITIVE_INFINITY, height: 704 })).toBe(false);
+    expect(isUsableCanvasSize({ width: 912, height: Number.NaN })).toBe(false);
+  });
+
+  it('reserves enough right padding for the selected node creation handle', () => {
+    expect(getCanvasFitPadding()).toEqual({
+      top: '36px',
+      right: '64px',
+      bottom: '64px',
+      left: '176px',
+    });
   });
 });

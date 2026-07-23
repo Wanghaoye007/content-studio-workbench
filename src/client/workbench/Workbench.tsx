@@ -102,6 +102,8 @@ import {
 import {
   buildFocusNodeIds,
   choosePanelPlacement,
+  getCanvasFitPadding,
+  isUsableCanvasSize,
   isUserViewportGesture,
   placeNodePicker,
   shouldApplyAutoFocus,
@@ -263,10 +265,13 @@ function WorkbenchContent({
   const falExecutorMounted = useRef(true);
   const toolTriggerRef = useRef<HTMLButtonElement | null>(null);
   const canvasStageRef = useRef<HTMLElement | null>(null);
+  const canvasSizeRef = useRef<{ width: number; height: number } | null>(null);
+  const resizeFitTimeoutRef = useRef<number | null>(null);
   const userRevisionRef = useRef(0);
   const pendingFocusRef = useRef<{ nodeIds: string[]; revision: number } | null>(null);
   const completedFocusRef = useRef<{ jobId: string; revision: number } | null>(null);
   const initialFitCompleteRef = useRef(false);
+  const initialFitPendingRef = useRef(false);
 
   useEffect(() => {
     falExecutorMounted.current = true;
@@ -665,16 +670,71 @@ function WorkbenchContent({
 
   useEffect(() => {
     if (initialFitCompleteRef.current || graph.nodes.length === 0) return;
+    const stage = canvasStageRef.current;
+    if (!stage) return;
+    initialFitPendingRef.current = true;
     const timeoutId = window.setTimeout(() => {
+      initialFitPendingRef.current = false;
+      const stageBounds = stage.getBoundingClientRect();
+      if (!stage.isConnected || !isUsableCanvasSize(stageBounds)) return;
       initialFitCompleteRef.current = true;
+      canvasSizeRef.current = { width: stageBounds.width, height: stageBounds.height };
       void fitView({
         duration: 220,
         maxZoom: 1,
-        padding: { top: '36px', right: '28px', bottom: '64px', left: '176px' },
+        padding: getCanvasFitPadding(),
       });
     }, 80);
-    return () => window.clearTimeout(timeoutId);
+    return () => {
+      initialFitPendingRef.current = false;
+      window.clearTimeout(timeoutId);
+    };
   }, [fitView, graph.nodes.length]);
+
+  useEffect(() => {
+    const stage = canvasStageRef.current;
+    if (!stage || typeof ResizeObserver === 'undefined') return undefined;
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      const nextSize = { width: entry.contentRect.width, height: entry.contentRect.height };
+      if (!isUsableCanvasSize(nextSize)) return;
+      if (initialFitPendingRef.current) return;
+      const previousSize = canvasSizeRef.current;
+      if (
+        previousSize
+        && Math.abs(previousSize.width - nextSize.width) < 1
+        && Math.abs(previousSize.height - nextSize.height) < 1
+      ) return;
+
+      if (resizeFitTimeoutRef.current !== null) {
+        window.clearTimeout(resizeFitTimeoutRef.current);
+      }
+      const requestRevision = userRevisionRef.current;
+      resizeFitTimeoutRef.current = window.setTimeout(() => {
+        resizeFitTimeoutRef.current = null;
+        const currentBounds = stage.getBoundingClientRect();
+        if (!stage.isConnected || !isUsableCanvasSize(currentBounds)) return;
+        canvasSizeRef.current = { width: currentBounds.width, height: currentBounds.height };
+        if (!shouldApplyAutoFocus(requestRevision, userRevisionRef.current)) return;
+        initialFitCompleteRef.current = true;
+        void fitView({
+          duration: 220,
+          maxZoom: 1,
+          padding: getCanvasFitPadding(),
+        });
+      }, 80);
+    });
+    observer.observe(stage);
+
+    return () => {
+      observer.disconnect();
+      if (resizeFitTimeoutRef.current !== null) {
+        window.clearTimeout(resizeFitTimeoutRef.current);
+        resizeFitTimeoutRef.current = null;
+      }
+    };
+  }, [fitView]);
 
   useEffect(() => {
     if (!interaction.panelOpen || !selectedNodeId) return;
