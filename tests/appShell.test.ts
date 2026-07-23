@@ -22,6 +22,8 @@ function ruleBodiesContainingSelector(source: string, target: string) {
     .map(({ body }) => body);
 }
 
+const headerTopbarLayoutDeclarations = /(?:^|;)\s*(?:z-index|display|align-items|justify-content|gap|padding|overflow|grid-column|grid-row|grid-template-(?:columns|rows)|(?:min-|max-)?width|(?:min-height|height|max-height)|border(?:-(?:top|right|bottom|left))?(?:-(?:width|style))?)\s*:/;
+
 describe('global app shell stylesheet contract', () => {
   it('defines one canonical desktop, mobile, and header geometry', () => {
     const shell = read('src/client/styles/app-shell.css');
@@ -55,6 +57,15 @@ describe('global app shell stylesheet contract', () => {
     expect(shell).toMatch(
       /@media \(max-width: 767px\)[\s\S]*?\.app-frame > \.nav-rail\s*\{(?=[^}]*grid-column:\s*1;)(?=[^}]*grid-row:\s*1;)(?=[^}]*width:\s*100%;)(?=[^}]*(?:^|;)\s*height\s*:\s*var\(--app-nav-mobile-size\);)[^}]*\}/,
     );
+    const mobileRailBody = ruleBodies(shell, '.app-frame > .nav-rail')
+      .find((body) => /height\s*:\s*var\(--app-nav-mobile-size\)/.test(body)) ?? '';
+    const mobileScrollerBody = ruleBodies(shell, '.nav-rail nav')
+      .find((body) => /overflow-x\s*:\s*auto/.test(body)) ?? '';
+    expect(mobileRailBody).toMatch(/(?:^|;)\s*overflow\s*:\s*hidden;/);
+    expect(mobileRailBody).not.toMatch(/(?:^|;)\s*overscroll-behavior-inline\s*:/);
+    expect(mobileRailBody).not.toMatch(/(?:^|;)\s*scrollbar-width\s*:/);
+    expect(mobileScrollerBody).toMatch(/(?:^|;)\s*overscroll-behavior-inline\s*:\s*contain;/);
+    expect(mobileScrollerBody).toMatch(/(?:^|;)\s*scrollbar-width\s*:\s*none;/);
 
     const headerBodies = ruleBodiesContainingSelector(shell, '.global-header');
     const topbarBodies = ruleBodiesContainingSelector(shell, '.workbench-topbar');
@@ -83,7 +94,7 @@ describe('global app shell stylesheet contract', () => {
         ...ruleBodiesContainingSelector(postShell, '.global-header'),
         ...ruleBodiesContainingSelector(postShell, '.workbench-topbar'),
       ]) {
-        expect(body).not.toMatch(/(?:^|;)\s*(?:min-height|height|max-height)\s*:/);
+        expect(body).not.toMatch(headerTopbarLayoutDeclarations);
       }
     }
   });
@@ -115,13 +126,14 @@ describe('global app shell stylesheet contract', () => {
       expect(body).not.toMatch(/grid-template-rows\s*:/);
     }
     for (const body of ruleBodies(legacy, '.workbench')) {
-      expect(body).not.toMatch(/grid-template-rows\s*:/);
+      expect(body).not.toMatch(
+        /(?:^|;)\s*(?:width|height|(?:min-|max-)?(?:width|height)|grid-template-rows)\s*:/,
+      );
     }
 
-    const legacyHeaderLayout = /(?:^|;)\s*(?:z-index|display|align-items|justify-content|gap|padding|overflow|grid-column|grid-row|grid-template-(?:columns|rows)|(?:min-|max-)?width|(?:min-height|height|max-height)|border(?:-(?:top|right|bottom|left))?(?:-(?:width|style))?)\s*:/;
     for (const selector of ['.global-header', '.workbench-topbar']) {
       for (const body of ruleBodies(legacy, selector)) {
-        expect(body).not.toMatch(legacyHeaderLayout);
+        expect(body).not.toMatch(headerTopbarLayoutDeclarations);
       }
     }
   });

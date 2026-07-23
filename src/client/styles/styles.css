@@ -505,7 +505,6 @@ small {
 }
 
 .workbench {
-  width: 100%;
   display: grid;
   grid-template-columns: 224px minmax(0, 1fr);
   overflow: hidden;
