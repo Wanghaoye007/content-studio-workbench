@@ -61,11 +61,14 @@ describe('global app shell stylesheet contract', () => {
       .find((body) => /height\s*:\s*var\(--app-nav-mobile-size\)/.test(body)) ?? '';
     const mobileScrollerBody = ruleBodies(shell, '.nav-rail nav')
       .find((body) => /overflow-x\s*:\s*auto/.test(body)) ?? '';
+    const webkitScrollbarBodies = ruleBodies(shell, '.nav-rail nav::-webkit-scrollbar');
     expect(mobileRailBody).toMatch(/(?:^|;)\s*overflow\s*:\s*hidden;/);
     expect(mobileRailBody).not.toMatch(/(?:^|;)\s*overscroll-behavior-inline\s*:/);
     expect(mobileRailBody).not.toMatch(/(?:^|;)\s*scrollbar-width\s*:/);
     expect(mobileScrollerBody).toMatch(/(?:^|;)\s*overscroll-behavior-inline\s*:\s*contain;/);
     expect(mobileScrollerBody).toMatch(/(?:^|;)\s*scrollbar-width\s*:\s*none;/);
+    expect(webkitScrollbarBodies).toHaveLength(1);
+    expect(webkitScrollbarBodies[0]).toMatch(/(?:^|;)\s*display\s*:\s*none;/);
 
     const headerBodies = ruleBodiesContainingSelector(shell, '.global-header');
     const topbarBodies = ruleBodiesContainingSelector(shell, '.workbench-topbar');
