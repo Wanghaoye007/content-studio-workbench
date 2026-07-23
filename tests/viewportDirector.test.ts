@@ -7,6 +7,7 @@ import {
   isUserViewportGesture,
   placeNodePicker,
   shouldApplyAutoFocus,
+  shouldApplyResponsiveFit,
 } from '../src/client/workbench/viewportDirector';
 
 describe('viewport director', () => {
@@ -83,6 +84,12 @@ describe('viewport director', () => {
     expect(shouldApplyAutoFocus(3, 4)).toBe(false);
     expect(shouldApplyAutoFocus(4, 4)).toBe(true);
     expect(shouldApplyAutoFocus(5, 4)).toBe(true);
+  });
+
+  it('stops responsive auto-fit after the user takes control of the canvas', () => {
+    expect(shouldApplyResponsiveFit(0, 0)).toBe(true);
+    expect(shouldApplyResponsiveFit(0, 1)).toBe(false);
+    expect(shouldApplyResponsiveFit(1, 1)).toBe(false);
   });
 
   it('does not treat programmatic viewport movement as a user gesture', () => {

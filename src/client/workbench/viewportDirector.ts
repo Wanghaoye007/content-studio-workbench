@@ -85,6 +85,12 @@ export function shouldApplyAutoFocus(requestRevision: number, userRevision: numb
   return requestRevision >= userRevision;
 }
 
+export function shouldApplyResponsiveFit(requestRevision: number, userRevision: number): boolean {
+  return requestRevision === 0
+    && userRevision === 0
+    && shouldApplyAutoFocus(requestRevision, userRevision);
+}
+
 export function isUserViewportGesture(event: unknown): boolean {
   return event !== null && event !== undefined;
 }

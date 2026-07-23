@@ -107,6 +107,7 @@ import {
   isUserViewportGesture,
   placeNodePicker,
   shouldApplyAutoFocus,
+  shouldApplyResponsiveFit,
 } from './viewportDirector';
 
 type WorkbenchProps = {
@@ -672,6 +673,7 @@ function WorkbenchContent({
     if (initialFitCompleteRef.current || graph.nodes.length === 0) return;
     const stage = canvasStageRef.current;
     if (!stage) return;
+    const requestRevision = userRevisionRef.current;
     initialFitPendingRef.current = true;
     const timeoutId = window.setTimeout(() => {
       initialFitPendingRef.current = false;
@@ -679,6 +681,7 @@ function WorkbenchContent({
       if (!stage.isConnected || !isUsableCanvasSize(stageBounds)) return;
       initialFitCompleteRef.current = true;
       canvasSizeRef.current = { width: stageBounds.width, height: stageBounds.height };
+      if (!shouldApplyResponsiveFit(requestRevision, userRevisionRef.current)) return;
       void fitView({
         duration: 220,
         maxZoom: 1,
@@ -700,6 +703,10 @@ function WorkbenchContent({
       const nextSize = { width: entry.contentRect.width, height: entry.contentRect.height };
       if (!isUsableCanvasSize(nextSize)) return;
       if (initialFitPendingRef.current) return;
+      if (!shouldApplyResponsiveFit(0, userRevisionRef.current)) {
+        canvasSizeRef.current = nextSize;
+        return;
+      }
       const previousSize = canvasSizeRef.current;
       if (
         previousSize
@@ -716,7 +723,7 @@ function WorkbenchContent({
         const currentBounds = stage.getBoundingClientRect();
         if (!stage.isConnected || !isUsableCanvasSize(currentBounds)) return;
         canvasSizeRef.current = { width: currentBounds.width, height: currentBounds.height };
-        if (!shouldApplyAutoFocus(requestRevision, userRevisionRef.current)) return;
+        if (!shouldApplyResponsiveFit(requestRevision, userRevisionRef.current)) return;
         initialFitCompleteRef.current = true;
         void fitView({
           duration: 220,

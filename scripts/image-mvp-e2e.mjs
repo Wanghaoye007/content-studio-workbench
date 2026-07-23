@@ -49,7 +49,11 @@ try {
   const browserErrors = [];
   const httpFailures = [];
   const requestFailures = [];
-  const resourceConsoleStatuses = [];
+  const resourceConsoleFailures = [];
+  const requestSteps = new WeakMap();
+  page.on('request', (request) => {
+    requestSteps.set(request, activeStep);
+  });
   page.on('pageerror', (error) => {
     browserErrors.push(`${activeStep} pageerror: ${error.message}`);
   });
@@ -60,24 +64,25 @@ try {
       method: request.method(),
       pathname: new URL(response.url()).pathname,
       status: response.status(),
-      step: activeStep,
+      step: requestSteps.get(request) ?? activeStep,
     });
   });
   page.on('requestfailed', (request) => {
     requestFailures.push(
-      `${activeStep} ${request.method()} ${new URL(request.url()).pathname}: ${request.failure()?.errorText ?? 'unknown'}`,
+      `${requestSteps.get(request) ?? activeStep} ${request.method()} ${new URL(request.url()).pathname}: ${request.failure()?.errorText ?? 'unknown'}`,
     );
   });
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
+    const location = message.location();
     const resourceStatus = message.text().match(
       /^Failed to load resource: the server responded with a status of (\d+)/,
     );
     if (resourceStatus) {
-      resourceConsoleStatuses.push(Number(resourceStatus[1]));
+      const pathname = safePathname(location.url);
+      resourceConsoleFailures.push({ pathname, status: Number(resourceStatus[1]) });
       return;
     }
-    const location = message.location();
     browserErrors.push(
       `${activeStep} console: ${message.text()}${location.url ? ` @ ${location.url}` : ''}`,
     );
@@ -276,8 +281,15 @@ try {
   await page.getByText('任务 02 · 超分').waitFor();
   if (api.submitCount !== 2) throw new Error(`任务提交数量异常：${api.submitCount}`);
 
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => new Promise((resolve) => {
+    globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve));
+  }));
+  await browser.close();
+  browser = undefined;
+
   assertExpectedHttpFailures(httpFailures);
-  assertResourceConsoleStatusesAreAccountedFor(resourceConsoleStatuses, httpFailures);
+  assertResourceConsoleFailuresAreAccountedFor(resourceConsoleFailures, httpFailures);
   if (requestFailures.length > 0) {
     throw new Error(`浏览器请求失败：${requestFailures.join(' | ')}`);
   }
@@ -295,6 +307,14 @@ try {
 } finally {
   await browser?.close();
   await new Promise((resolve) => server.close(resolve));
+}
+
+function safePathname(url) {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '';
+  }
 }
 
 function assertExpectedHttpFailures(failures) {
@@ -319,12 +339,25 @@ function assertExpectedHttpFailures(failures) {
   }
 }
 
-function assertResourceConsoleStatusesAreAccountedFor(consoleStatuses, failures) {
-  const responseStatuses = new Set(failures.map((failure) => failure.status));
-  const unexplained = consoleStatuses.filter((status) => !responseStatuses.has(status));
+function assertResourceConsoleFailuresAreAccountedFor(consoleFailures, responseFailures) {
+  const remainingResponses = new Map();
+  for (const failure of responseFailures) {
+    const key = `${failure.pathname} ${failure.status}`;
+    remainingResponses.set(key, (remainingResponses.get(key) ?? 0) + 1);
+  }
+  const unexplained = [];
+  for (const failure of consoleFailures) {
+    const key = `${failure.pathname} ${failure.status}`;
+    const remaining = remainingResponses.get(key) ?? 0;
+    if (remaining === 0) {
+      unexplained.push(key);
+      continue;
+    }
+    remainingResponses.set(key, remaining - 1);
+  }
   if (unexplained.length > 0) {
     throw new Error(
-      `存在无对应 HTTP 响应的资源错误：${unexplained.join(',')}`,
+      `存在无对应 HTTP 响应的资源错误：${unexplained.join(' | ')}`,
     );
   }
 }
