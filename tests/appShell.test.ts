@@ -32,24 +32,25 @@ describe('global app shell stylesheet contract', () => {
     const frameBody = ruleBodies(shell, '.app-frame').join('\n');
     const desktopNavBody = ruleBodies(shell, '.app-frame > .nav-rail').join('\n');
 
-    expect(frameBody).toMatch(/height:\s*100dvh/);
+    expect(frameBody).toMatch(/(?:^|;)\s*height\s*:\s*100dvh/);
     expect(frameBody).toMatch(
       /grid-template-columns:\s*var\(--app-nav-size\) minmax\(0, 1fr\)/,
     );
     expect(desktopNavBody).toMatch(
-      /grid-column:\s*1;[\s\S]*grid-row:\s*1;[\s\S]*width:\s*var\(--app-nav-size\)[\s\S]*height:\s*100dvh/,
+      /grid-column:\s*1;[\s\S]*grid-row:\s*1;[\s\S]*width:\s*var\(--app-nav-size\)[\s\S]*(?:^|;)\s*height\s*:\s*100dvh/,
     );
     expect(ruleBodies(shell, '.app-frame > .workspace').join('\n')).toMatch(/grid-column:\s*2/);
     expect(shell).toMatch(
       /@media \(max-width: 767px\)[\s\S]*grid-template-rows:\s*var\(--app-nav-mobile-size\) minmax\(0, 1fr\)/,
     );
     expect(shell).toMatch(
-      /@media \(max-width: 767px\)[\s\S]*?\.app-frame > \.nav-rail\s*\{(?=[^}]*grid-column:\s*1;)(?=[^}]*grid-row:\s*1;)(?=[^}]*width:\s*100%;)(?=[^}]*height:\s*var\(--app-nav-mobile-size\);)[^}]*\}/,
+      /@media \(max-width: 767px\)[\s\S]*?\.app-frame > \.nav-rail\s*\{(?=[^}]*grid-column:\s*1;)(?=[^}]*grid-row:\s*1;)(?=[^}]*width:\s*100%;)(?=[^}]*(?:^|;)\s*height\s*:\s*var\(--app-nav-mobile-size\);)[^}]*\}/,
     );
 
     const headerBodies = ruleBodiesContainingSelector(shell, '.global-header');
     const topbarBodies = ruleBodiesContainingSelector(shell, '.workbench-topbar');
-    const headerGeometry = /(?:min-height|height|max-height)\s*:\s*([^;]+);/g;
+    const headerGeometry = /(?:^|;)\s*(?:min-height|height|max-height)\s*:\s*([^;]+);/g;
+    expect(Array.from('line-height: 1.4;'.matchAll(headerGeometry))).toHaveLength(0);
     for (const body of [...headerBodies, ...topbarBodies]) {
       for (const match of body.matchAll(headerGeometry)) {
         expect(match[1].trim()).toBe('var(--app-header-size)');
@@ -63,9 +64,9 @@ describe('global app shell stylesheet contract', () => {
       })
       .map(({ body }) => body);
     expect(canonicalHeaderBodies).toHaveLength(1);
-    expect(canonicalHeaderBodies[0]).toMatch(/min-height:\s*var\(--app-header-size\);/);
-    expect(canonicalHeaderBodies[0]).toMatch(/height:\s*var\(--app-header-size\);/);
-    expect(canonicalHeaderBodies[0]).toMatch(/max-height:\s*var\(--app-header-size\);/);
+    expect(canonicalHeaderBodies[0]).toMatch(/(?:^|;)\s*min-height\s*:\s*var\(--app-header-size\);/);
+    expect(canonicalHeaderBodies[0]).toMatch(/(?:^|;)\s*height\s*:\s*var\(--app-header-size\);/);
+    expect(canonicalHeaderBodies[0]).toMatch(/(?:^|;)\s*max-height\s*:\s*var\(--app-header-size\);/);
 
     for (const stylesheet of ['src/client/styles/workbench-panels.css', 'src/client/styles/dialog-system.css']) {
       const postShell = read(stylesheet);
@@ -73,7 +74,7 @@ describe('global app shell stylesheet contract', () => {
         ...ruleBodiesContainingSelector(postShell, '.global-header'),
         ...ruleBodiesContainingSelector(postShell, '.workbench-topbar'),
       ]) {
-        expect(body).not.toMatch(/(?:min-height|height|max-height)\s*:/);
+        expect(body).not.toMatch(/(?:^|;)\s*(?:min-height|height|max-height)\s*:/);
       }
     }
   });
@@ -98,7 +99,7 @@ describe('global app shell stylesheet contract', () => {
     expect(legacy).not.toContain('.app-frame.is-workbench');
     for (const selector of ['.app-frame', '.nav-rail', '.global-header', '.workbench-topbar']) {
       for (const body of ruleBodies(legacy, selector)) {
-        expect(body).not.toMatch(/(?:grid-column|grid-row|grid-template-(?:columns|rows)|(?:min-|max-)?width|(?:min-|max-)?height)\s*:/);
+        expect(body).not.toMatch(/(?:^|;)\s*(?:grid-column|grid-row|grid-template-(?:columns|rows)|(?:min-|max-)?width|(?:min-height|height|max-height))\s*:/);
       }
     }
     for (const body of ruleBodies(legacy, '.workspace-panel--secondary')) {
