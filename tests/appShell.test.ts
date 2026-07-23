@@ -5,10 +5,21 @@ function read(path: string) {
   return readFileSync(`${process.cwd()}/${path}`, 'utf8');
 }
 
+function ruleEntries(source: string) {
+  return Array.from(source.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+    .map((match) => ({ selectorList: match[1], body: match[2] }));
+}
+
 function ruleBodies(source: string, selector: string) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return Array.from(source.matchAll(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`, 'g')))
     .map((match) => match[1]);
+}
+
+function ruleBodiesContainingSelector(source: string, target: string) {
+  return ruleEntries(source)
+    .filter(({ selectorList }) => selectorList.split(',').some((selector) => selector.trim() === target))
+    .map(({ body }) => body);
 }
 
 describe('global app shell stylesheet contract', () => {
@@ -35,9 +46,36 @@ describe('global app shell stylesheet contract', () => {
     expect(shell).toMatch(
       /@media \(max-width: 767px\)[\s\S]*?\.app-frame > \.nav-rail\s*\{(?=[^}]*grid-column:\s*1;)(?=[^}]*grid-row:\s*1;)(?=[^}]*width:\s*100%;)(?=[^}]*height:\s*var\(--app-nav-mobile-size\);)[^}]*\}/,
     );
-    expect(shell).toMatch(
-      /\.global-header,[\s\S]*\.workbench-topbar\s*\{[^}]*height:\s*var\(--app-header-size\)/,
-    );
+
+    const headerBodies = ruleBodiesContainingSelector(shell, '.global-header');
+    const topbarBodies = ruleBodiesContainingSelector(shell, '.workbench-topbar');
+    const headerGeometry = /(?:min-height|height|max-height)\s*:\s*([^;]+);/g;
+    for (const body of [...headerBodies, ...topbarBodies]) {
+      for (const match of body.matchAll(headerGeometry)) {
+        expect(match[1].trim()).toBe('var(--app-header-size)');
+      }
+    }
+
+    const canonicalHeaderBodies = ruleEntries(shell)
+      .filter(({ selectorList }) => {
+        const selectors = selectorList.split(',').map((selector) => selector.trim());
+        return selectors.includes('.global-header') && selectors.includes('.workbench-topbar');
+      })
+      .map(({ body }) => body);
+    expect(canonicalHeaderBodies).toHaveLength(1);
+    expect(canonicalHeaderBodies[0]).toMatch(/min-height:\s*var\(--app-header-size\);/);
+    expect(canonicalHeaderBodies[0]).toMatch(/height:\s*var\(--app-header-size\);/);
+    expect(canonicalHeaderBodies[0]).toMatch(/max-height:\s*var\(--app-header-size\);/);
+
+    for (const stylesheet of ['src/client/styles/workbench-panels.css', 'src/client/styles/dialog-system.css']) {
+      const postShell = read(stylesheet);
+      for (const body of [
+        ...ruleBodiesContainingSelector(postShell, '.global-header'),
+        ...ruleBodiesContainingSelector(postShell, '.workbench-topbar'),
+      ]) {
+        expect(body).not.toMatch(/(?:min-height|height|max-height)\s*:/);
+      }
+    }
   });
 
   it('loads the shell after the visual skin and before page-specific panels', () => {
