@@ -8,6 +8,7 @@ const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const chromeExecutable = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const evidenceDirectory = fileURLToPath(new URL('../docs/acceptance/evidence/', import.meta.url));
 const captureEvidence = process.env.CONTENT_STUDIO_E2E_SCREENSHOTS === '1';
+const appShellRoutes = ['首页', '项目', '素材库', '审核', '用量', '企业管理', '图片工作台'];
 const sourceImage = await readFile(fileURLToPath(
   new URL('../public/demo-assets/demo-product-source.png', import.meta.url),
 ));
@@ -44,7 +45,13 @@ try {
   log('launch-browser');
   browser = await chromium.launch({ executablePath: chromeExecutable, headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
-  page.on('pageerror', (error) => process.stderr.write(`[image-mvp-e2e] page-error ${error.message}\n`));
+  const browserErrors = [];
+  page.on('pageerror', (error) => {
+    browserErrors.push(`pageerror: ${error.message}`);
+  });
+  page.on('console', (message) => {
+    if (message.type() === 'error') browserErrors.push(`console: ${message.text()}`);
+  });
   const api = createStatefulApi();
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -68,6 +75,16 @@ try {
   await page.getByLabel('邮箱').fill('creator@e2e.test');
   await page.getByLabel('密码').fill('E2E-only-password');
   await page.getByRole('button', { name: '继续' }).click();
+  await page.getByLabel('节点画布').waitFor();
+
+  log('app-shell-desktop-matrix');
+  await assertAppShellAcrossRoutes(page, { width: 1440, height: 960 }, 'desktop');
+  log('app-shell-tablet-matrix');
+  await assertAppShellAcrossRoutes(page, { width: 1024, height: 768 }, 'tablet');
+  log('app-shell-mobile-matrix');
+  await assertAppShellAcrossRoutes(page, { width: 390, height: 844 }, 'mobile');
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.getByRole('button', { name: '图片工作台', exact: true }).click();
   await page.getByLabel('节点画布').waitFor();
 
   log('create-project');
@@ -137,6 +154,32 @@ try {
     if (!panel || !sourceNode) return false;
     return sourceNode.getBoundingClientRect().right <= panel.getBoundingClientRect().left - 12;
   });
+  const openPanelShell = await page.evaluate(() => {
+    const nav = globalThis.document.querySelector('.app-frame > .nav-rail');
+    const workspace = globalThis.document.querySelector('.app-frame > .workspace');
+    if (!nav || !workspace) return null;
+    const navRect = nav.getBoundingClientRect();
+    const workspaceRect = workspace.getBoundingClientRect();
+    return {
+      navLeft: navRect.left,
+      navWidth: navRect.width,
+      workspaceLeft: workspaceRect.left,
+    };
+  });
+  if (
+    !openPanelShell
+    || Math.abs(openPanelShell.navLeft) > 1
+    || Math.abs(openPanelShell.navWidth - 68) > 1
+    || Math.abs(openPanelShell.workspaceLeft - 68) > 1
+  ) {
+    throw new Error('右侧编辑面板打开后移动了全局 App Shell');
+  }
+  if (captureEvidence) {
+    await page.screenshot({
+      path: join(evidenceDirectory, 'app-shell-workbench-panel-desktop-2026-07-23.png'),
+      fullPage: true,
+    });
+  }
   if (captureEvidence) {
     await page.screenshot({
       path: join(evidenceDirectory, 'image-mvp-panel-generate-prompt-2026-07-23.png'),
@@ -203,6 +246,10 @@ try {
   await page.getByText('任务 02 · 超分').waitFor();
   if (api.submitCount !== 2) throw new Error(`任务提交数量异常：${api.submitCount}`);
 
+  if (browserErrors.length > 0) {
+    throw new Error(`浏览器错误未清零：${browserErrors.join(' | ')}`);
+  }
+
   process.stdout.write(JSON.stringify({
     status: 'pass',
     project: '图片 MVP E2E',
@@ -213,6 +260,145 @@ try {
 } finally {
   await browser?.close();
   await new Promise((resolve) => server.close(resolve));
+}
+
+async function assertAppShellAcrossRoutes(page, viewport, mode) {
+  await page.setViewportSize(viewport);
+  let baselineNav;
+
+  for (const label of appShellRoutes) {
+    await page.getByRole('button', { name: label, exact: true }).click();
+    if (label === '图片工作台') {
+      await page.getByLabel('节点画布').waitFor();
+    } else {
+      await page.waitForFunction((expected) => (
+        globalThis.document.querySelector('.global-header h1')?.textContent?.trim() === expected
+      ), label);
+    }
+
+    const metrics = await page.evaluate(() => {
+      const frame = globalThis.document.querySelector('.app-frame');
+      const nav = globalThis.document.querySelector('.app-frame > .nav-rail');
+      const workspace = globalThis.document.querySelector('.app-frame > .workspace');
+      const activePanel = Array.from(globalThis.document.querySelectorAll('.workspace-panel'))
+        .find((element) => !element.hidden);
+      const header = activePanel?.querySelector('.global-header, .workbench-topbar');
+      const content = activePanel?.querySelector('.page-surface, .canvas-stage');
+      const active = nav?.querySelector('button[aria-current="page"]');
+      if (!frame || !nav || !workspace || !header || !content || !active) return null;
+      const toRect = (element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          left: rect.left,
+          width: rect.width,
+          height: rect.height,
+        };
+      };
+      const indicator = globalThis.getComputedStyle(active, '::before');
+      const navRect = nav.getBoundingClientRect();
+      const navHit = globalThis.document.elementFromPoint(
+        navRect.left + navRect.width / 2,
+        navRect.top + navRect.height / 2,
+      );
+      return {
+        frameClass: frame.className,
+        nav: toRect(nav),
+        workspace: toRect(workspace),
+        header: toRect(header),
+        content: toRect(content),
+        active: toRect(active),
+        indicator: {
+          width: Number.parseFloat(indicator.width),
+          height: Number.parseFloat(indicator.height),
+        },
+        viewport: { width: globalThis.innerWidth, height: globalThis.innerHeight },
+        documentWidth: globalThis.document.documentElement.scrollWidth,
+        navOwnsTopLayer: Boolean(navHit && nav.contains(navHit)),
+      };
+    });
+
+    if (!metrics) throw new Error(`${mode}/${label}: 缺少 App Shell 几何元素`);
+    if (metrics.frameClass !== 'app-frame') {
+      throw new Error(`${mode}/${label}: AppFrame 含页面专属类 ${metrics.frameClass}`);
+    }
+    if (Math.abs(metrics.header.height - 64) > 1) {
+      throw new Error(`${mode}/${label}: 一级页头不是 64px，实际 ${metrics.header.height}px`);
+    }
+    if (metrics.documentWidth > metrics.viewport.width + 1) {
+      throw new Error(`${mode}/${label}: 页面横向溢出`);
+    }
+    if (metrics.header.bottom > metrics.content.top + 1) {
+      throw new Error(`${mode}/${label}: 一级页头覆盖正文或画布`);
+    }
+    if (!metrics.navOwnsTopLayer) {
+      throw new Error(`${mode}/${label}: 页面内容或画布节点覆盖全局导航`);
+    }
+
+    const mobile = viewport.width < 768;
+    const minimumTarget = mobile ? 44 : 40;
+    if (metrics.active.width < minimumTarget || metrics.active.height < minimumTarget) {
+      throw new Error(`${mode}/${label}: 导航点击区小于 ${minimumTarget}px`);
+    }
+    if (
+      metrics.active.left < metrics.nav.left + 2
+      || metrics.active.right > metrics.nav.right - 2
+      || metrics.active.top < metrics.nav.top + 2
+      || metrics.active.bottom > metrics.nav.bottom - 2
+    ) {
+      throw new Error(`${mode}/${label}: 导航焦点安全区会被裁切`);
+    }
+    if (mobile) {
+      if (Math.abs(metrics.nav.top) > 1 || Math.abs(metrics.nav.left) > 1) {
+        throw new Error(`${mode}/${label}: 移动导航未固定在左上角`);
+      }
+      if (Math.abs(metrics.nav.width - viewport.width) > 1 || Math.abs(metrics.nav.height - 52) > 1) {
+        throw new Error(`${mode}/${label}: 移动导航尺寸不是 ${viewport.width}x52`);
+      }
+      if (Math.abs(metrics.workspace.top - 52) > 1 || metrics.nav.bottom > metrics.workspace.top + 1) {
+        throw new Error(`${mode}/${label}: 移动工作区起点或导航边界错误`);
+      }
+      if (Math.abs(metrics.indicator.height - 2) > 1 || metrics.indicator.width < 20) {
+        throw new Error(`${mode}/${label}: 移动激活指示器未固定在底边`);
+      }
+    } else {
+      if (Math.abs(metrics.nav.top) > 1 || Math.abs(metrics.nav.left) > 1) {
+        throw new Error(`${mode}/${label}: 桌面导航未固定在左上角`);
+      }
+      if (Math.abs(metrics.nav.width - 68) > 1 || Math.abs(metrics.nav.height - viewport.height) > 1) {
+        throw new Error(`${mode}/${label}: 桌面导航尺寸不是 68x${viewport.height}`);
+      }
+      if (Math.abs(metrics.workspace.left - 68) > 1 || metrics.nav.right > metrics.workspace.left + 1) {
+        throw new Error(`${mode}/${label}: 桌面工作区起点或导航边界错误`);
+      }
+      if (Math.abs(metrics.indicator.width - 2) > 1 || metrics.indicator.height < 20) {
+        throw new Error(`${mode}/${label}: 桌面激活指示器未固定在左边`);
+      }
+    }
+
+    if (!baselineNav) {
+      baselineNav = metrics.nav;
+    } else {
+      for (const key of ['top', 'right', 'bottom', 'left', 'width', 'height']) {
+        if (Math.abs(metrics.nav[key] - baselineNav[key]) > 1) {
+          throw new Error(`${mode}/${label}: 页面切换导致导航 ${key} 改变`);
+        }
+      }
+    }
+
+    const screenshotName = ({
+      'desktop/首页': 'app-shell-secondary-desktop-2026-07-23.png',
+      'desktop/图片工作台': 'app-shell-workbench-desktop-2026-07-23.png',
+      'tablet/图片工作台': 'app-shell-workbench-tablet-2026-07-23.png',
+      'mobile/首页': 'app-shell-secondary-mobile-2026-07-23.png',
+      'mobile/图片工作台': 'app-shell-workbench-mobile-2026-07-23.png',
+    })[`${mode}/${label}`];
+    if (captureEvidence && screenshotName) {
+      await page.screenshot({ path: join(evidenceDirectory, screenshotName), fullPage: true });
+    }
+  }
 }
 
 async function exerciseToolPanelMatrix(page) {
