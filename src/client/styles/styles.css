@@ -517,14 +517,6 @@ small {
 }
 
 .workbench-topbar {
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 14px;
-  overflow: hidden;
-  border-bottom: 1px solid var(--line-soft);
   background: var(--panel);
 }
 
@@ -3514,10 +3506,6 @@ progress::-moz-progress-bar {
 }
 
 @media (max-width: 899px) {
-  .global-header {
-    padding: 0 14px;
-  }
-
   .overview-grid {
     grid-template-columns: repeat(2, minmax(140px, 1fr));
   }
@@ -3604,10 +3592,6 @@ progress::-moz-progress-bar {
   .workbench,
   .workbench.is-rail-collapsed {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .workbench-topbar {
-    padding: 0 10px;
   }
 
   .workbench-topbar__project {

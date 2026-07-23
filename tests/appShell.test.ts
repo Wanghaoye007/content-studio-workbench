@@ -31,6 +31,7 @@ describe('global app shell stylesheet contract', () => {
     expect(shell).toContain('--app-header-size: 64px;');
     const frameBody = ruleBodies(shell, '.app-frame').join('\n');
     const desktopNavBody = ruleBodies(shell, '.app-frame > .nav-rail').join('\n');
+    const workbenchBodies = ruleBodiesContainingSelector(shell, '.workbench');
 
     expect(frameBody).toMatch(/(?:^|;)\s*height\s*:\s*100dvh/);
     expect(frameBody).toMatch(
@@ -40,6 +41,14 @@ describe('global app shell stylesheet contract', () => {
       /grid-column:\s*1;[\s\S]*grid-row:\s*1;[\s\S]*width:\s*var\(--app-nav-size\)[\s\S]*(?:^|;)\s*height\s*:\s*100dvh/,
     );
     expect(ruleBodies(shell, '.app-frame > .workspace').join('\n')).toMatch(/grid-column:\s*2/);
+    expect(workbenchBodies).toHaveLength(1);
+    expect(workbenchBodies[0]).toMatch(/(?:^|;)\s*width\s*:\s*100%;/);
+    expect(workbenchBodies[0]).toMatch(/(?:^|;)\s*height\s*:\s*100%;/);
+    expect(workbenchBodies[0]).toMatch(/(?:^|;)\s*min-width\s*:\s*0;/);
+    expect(workbenchBodies[0]).toMatch(/(?:^|;)\s*min-height\s*:\s*0;/);
+    expect(workbenchBodies[0]).toMatch(
+      /grid-template-rows:\s*var\(--app-header-size\) minmax\(0, 1fr\)/,
+    );
     expect(shell).toMatch(
       /@media \(max-width: 767px\)[\s\S]*grid-template-rows:\s*var\(--app-nav-mobile-size\) minmax\(0, 1fr\)/,
     );
@@ -107,6 +116,13 @@ describe('global app shell stylesheet contract', () => {
     }
     for (const body of ruleBodies(legacy, '.workbench')) {
       expect(body).not.toMatch(/grid-template-rows\s*:/);
+    }
+
+    const legacyHeaderLayout = /(?:^|;)\s*(?:z-index|display|align-items|justify-content|gap|padding|overflow|grid-column|grid-row|grid-template-(?:columns|rows)|(?:min-|max-)?width|(?:min-height|height|max-height)|border(?:-(?:top|right|bottom|left))?(?:-(?:width|style))?)\s*:/;
+    for (const selector of ['.global-header', '.workbench-topbar']) {
+      for (const body of ruleBodies(legacy, selector)) {
+        expect(body).not.toMatch(legacyHeaderLayout);
+      }
     }
   });
 });

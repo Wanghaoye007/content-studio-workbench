@@ -2938,7 +2938,6 @@ textarea:disabled {
 }
 
 .workbench-topbar {
-  gap: 0;
   background: rgb(14 16 20 / 96%);
   backdrop-filter: blur(18px) saturate(112%);
 }
