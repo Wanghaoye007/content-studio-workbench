@@ -101,13 +101,19 @@ import {
 } from './interactionMachine';
 import {
   buildFocusNodeIds,
+  buildViewportPadding,
   choosePanelPlacement,
-  getCanvasFitPadding,
+  constrainNodePositionToViewport,
+  flowNodeRectToViewport,
+  getViewportPanToAvoidObstacles,
+  hasViewportClipping,
+  hasViewportObstruction,
   isUsableCanvasSize,
   isUserViewportGesture,
   placeNodePicker,
   shouldApplyAutoFocus,
   shouldApplyResponsiveFit,
+  type ViewportEdge,
 } from './viewportDirector';
 
 type WorkbenchProps = {
@@ -134,6 +140,19 @@ const terminalStatuses = new Set<JobStatus>([
 ]);
 const executableStatuses = new Set<JobStatus>(['preflight', 'queued', 'running']);
 const cancellableStatuses = new Set<JobStatus>(['preflight', 'queued', 'running', 'postprocessing']);
+const CANVAS_NODE_SAFE_MARGIN = 28;
+const CANVAS_MIN_ZOOM = 0.1;
+const canvasFitPaddingValues = { top: 72, right: 64, bottom: 72, left: 104 } as const;
+const canvasFitPadding = toFitViewPadding(canvasFitPaddingValues);
+const canvasObstacleSelector = [
+  '.tool-palette',
+  '.canvas-command-bar',
+  '.react-flow__controls',
+  '.react-flow__minimap',
+  '.task-tray',
+  '.result-compare-tray',
+  '.context-panel',
+].join(',');
 const JobActionsContext = createContext<JobActions>({ onCancel: () => undefined, onRetry: () => undefined });
 const directionLabels: Record<string, string> = { left: '左', right: '右', up: '上', down: '下' };
 const defaultToolParameters: TaskParameters = {
@@ -208,7 +227,7 @@ function WorkbenchContent({
   onRetrySave = () => undefined,
   onReloadState = () => undefined,
 }: WorkbenchProps) {
-  const { fitView, screenToFlowPosition } = useReactFlow();
+  const { fitView, getViewport, screenToFlowPosition, setViewport } = useReactFlow();
   const [interaction, dispatchInteraction] = useReducer(
     reduceWorkbenchInteraction,
     `scene:${state.selectedSceneId}`,
@@ -241,7 +260,7 @@ function WorkbenchContent({
   const [railCollapsed, setRailCollapsed] = useState(() => (
     typeof window !== 'undefined'
     && typeof window.matchMedia === 'function'
-    && window.matchMedia('(min-width: 768px) and (max-width: 899px)').matches
+    && window.matchMedia('(min-width: 768px) and (max-width: 1199px)').matches
   ));
   const [prompt, setPrompt] = useState('');
   const [outputCount, setOutputCount] = useState(getProfile(state.selectedTool).defaultOutputs);
@@ -286,6 +305,14 @@ function WorkbenchContent({
         falJobControllers.current.clear();
       });
     };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const compactDesktop = window.matchMedia('(min-width: 768px) and (max-width: 1199px)');
+    const handleViewportChange = (event: MediaQueryListEvent) => setRailCollapsed(event.matches);
+    compactDesktop.addEventListener?.('change', handleViewportChange);
+    return () => compactDesktop.removeEventListener?.('change', handleViewportChange);
   }, []);
 
   useEffect(() => {
@@ -574,7 +601,7 @@ function WorkbenchContent({
     canvasPosition: { x: number; y: number },
   ) => {
     const stageBounds = getUsableStageBounds(canvasStageRef.current);
-    const picker = placeNodePicker(screenPoint, stageBounds, { width: 320, height: 488 }, 16);
+    const picker = placeNodePicker(screenPoint, stageBounds, { width: 320, height: 442 }, 16);
     dispatchInteraction({ type: 'BEGIN_NODE_CONNECTION', sourceNodeId });
     dispatchInteraction({
       type: 'SHOW_NODE_PICKER',
@@ -620,7 +647,7 @@ function WorkbenchContent({
     const pointer = 'changedTouches' in event ? event.changedTouches[0] : event;
     const screenPoint = { x: pointer.clientX, y: pointer.clientY };
     const stageBounds = getUsableStageBounds(canvasStageRef.current);
-    const picker = placeNodePicker(screenPoint, stageBounds, { width: 320, height: 488 }, 16);
+    const picker = placeNodePicker(screenPoint, stageBounds, { width: 320, height: 442 }, 16);
     dispatchInteraction({ type: 'BEGIN_NODE_CONNECTION', sourceNodeId: connectionState.fromNode.id });
     dispatchInteraction({
       type: 'SHOW_NODE_PICKER',
@@ -669,6 +696,54 @@ function WorkbenchContent({
     },
   ), [activeTool, cancelDraftNode, compareResultIds, dragTargetNodeId, handleCreateNode, handleDerive, handleOpenDetails, handleParameterChange, handleRequestRevision, handleSetPrimary, handleSubmitReview, handleToggleAdoption, handleToggleCompare, handleToggleFavorite, handleWithdrawReview, interaction.draftNode, interaction.mode, ratio, removeMaskImageUrl, selectedNodeId, state, toolParameters]);
 
+  const ensureCanvasNodesVisible = useCallback(() => {
+    const stage = canvasStageRef.current;
+    if (!stage) return;
+    const stageBounds = stage.getBoundingClientRect();
+    const nodeBounds = Array.from(stage.querySelectorAll<HTMLElement>('.react-flow__node'))
+      .filter((element) => element.dataset.id !== 'draft:task')
+      .map((element) => element.getBoundingClientRect());
+    const obstacleElements = Array.from(stage.querySelectorAll<HTMLElement>(canvasObstacleSelector))
+      .filter((element) => element.offsetWidth > 0 && element.offsetHeight > 0);
+    const obstacleBounds = obstacleElements.map((element) => element.getBoundingClientRect());
+    const isClipped = hasViewportClipping(nodeBounds, stageBounds, CANVAS_NODE_SAFE_MARGIN);
+    const isObstructed = hasViewportObstruction(nodeBounds, obstacleBounds);
+    if (nodeBounds.length === 0 || (!isClipped && !isObstructed)) return;
+    if (!isClipped && isObstructed) {
+      const pan = getViewportPanToAvoidObstacles(
+        nodeBounds,
+        stageBounds,
+        obstacleBounds,
+        CANVAS_NODE_SAFE_MARGIN,
+      );
+      if (pan && (pan.x !== 0 || pan.y !== 0)) {
+        const viewport = getViewport();
+        void setViewport({
+          ...viewport,
+          x: viewport.x + pan.x,
+          y: viewport.y + pan.y,
+        }, { duration: 220 });
+        return;
+      }
+    }
+    const obstructingElements = obstacleElements.filter((element) => (
+      hasViewportObstruction(nodeBounds, [element.getBoundingClientRect()])
+    ));
+    const obstructionPadding = buildViewportPadding(
+      stageBounds,
+      obstructingElements.map((element) => ({
+        edge: getCanvasObstacleEdge(element),
+        rect: element.getBoundingClientRect(),
+      })),
+      canvasFitPaddingValues,
+    );
+    void fitView({
+      duration: 220,
+      maxZoom: 1,
+      padding: isObstructed ? toFitViewPadding(obstructionPadding) : canvasFitPadding,
+    });
+  }, [fitView, getViewport, setViewport]);
+
   useEffect(() => {
     if (initialFitCompleteRef.current || graph.nodes.length === 0) return;
     const stage = canvasStageRef.current;
@@ -685,14 +760,32 @@ function WorkbenchContent({
       void fitView({
         duration: 220,
         maxZoom: 1,
-        padding: getCanvasFitPadding(),
-      });
+        padding: canvasFitPadding,
+      }).then(() => window.setTimeout(ensureCanvasNodesVisible, 40));
     }, 80);
     return () => {
       initialFitPendingRef.current = false;
       window.clearTimeout(timeoutId);
     };
-  }, [fitView, graph.nodes.length]);
+  }, [ensureCanvasNodesVisible, fitView, graph.nodes.length]);
+
+  useEffect(() => {
+    const stage = canvasStageRef.current;
+    if (!stage || typeof ResizeObserver === 'undefined') return;
+    let timeoutId: number | undefined;
+    const observer = new ResizeObserver(() => {
+      window.clearTimeout(timeoutId);
+      timeoutId = window.setTimeout(ensureCanvasNodesVisible, 180);
+    });
+    observer.observe(stage);
+    stage.querySelectorAll<HTMLElement>(canvasObstacleSelector).forEach((element) => {
+      observer.observe(element);
+    });
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timeoutId);
+    };
+  }, [ensureCanvasNodesVisible]);
 
   useEffect(() => {
     const stage = canvasStageRef.current;
@@ -728,8 +821,8 @@ function WorkbenchContent({
         void fitView({
           duration: 220,
           maxZoom: 1,
-          padding: getCanvasFitPadding(),
-        });
+          padding: canvasFitPadding,
+        }).then(() => window.setTimeout(ensureCanvasNodesVisible, 40));
       }, 80);
     });
     observer.observe(stage);
@@ -741,7 +834,7 @@ function WorkbenchContent({
         resizeFitTimeoutRef.current = null;
       }
     };
-  }, [fitView]);
+  }, [ensureCanvasNodesVisible, fitView]);
 
   useEffect(() => {
     if (!interaction.panelOpen || !selectedNodeId) return;
@@ -810,10 +903,41 @@ function WorkbenchContent({
   const handleNodeDragStop = (_event: MouseEvent | TouchEvent, node: Node) => {
     const parsed = parseCanvasNodeId(node.id);
     if (!parsed) return;
+    const stageBounds = canvasStageRef.current?.getBoundingClientRect();
+    const renderedNodeBounds = canvasStageRef.current
+      ?.querySelector<HTMLElement>(`.react-flow__node[data-id="${node.id}"]`)
+      ?.getBoundingClientRect();
+    const flowViewport = getViewport();
+    const nodeBounds = stageBounds && renderedNodeBounds
+      ? flowNodeRectToViewport(
+          node.position,
+          {
+            width: node.measured?.width ?? renderedNodeBounds.width / flowViewport.zoom,
+            height: node.measured?.height ?? renderedNodeBounds.height / flowViewport.zoom,
+          },
+          flowViewport,
+          { x: stageBounds.left, y: stageBounds.top },
+        )
+      : undefined;
+    const obstacleBounds = canvasStageRef.current
+      ? Array.from(canvasStageRef.current.querySelectorAll<HTMLElement>(canvasObstacleSelector))
+        .filter((element) => element.offsetWidth > 0 && element.offsetHeight > 0)
+        .map((element) => element.getBoundingClientRect())
+      : [];
+    const position = stageBounds && nodeBounds
+      ? constrainNodePositionToViewport(
+          node.position,
+          nodeBounds,
+          stageBounds,
+          flowViewport.zoom,
+          CANVAS_NODE_SAFE_MARGIN,
+          obstacleBounds,
+        )
+      : node.position;
     setState((current) => moveCanvasItem(current, {
       kind: parsed.kind,
       id: parsed.id,
-      position: node.position,
+      position,
     }));
   };
 
@@ -1122,10 +1246,12 @@ function WorkbenchContent({
           <strong>Content Studio</strong>
           <small>图片工作台</small>
         </div>
-        <div className="workbench-topbar__project">
+        <div aria-label="当前项目" className="workbench-topbar__project">
           <FolderKanban aria-hidden="true" size={16} />
-          <span>项目</span>
-          <strong title={state.projectName}>{state.projectName}</strong>
+          <span className="workbench-topbar__project-copy">
+            <small>项目</small>
+            <strong title={state.projectName}>{state.projectName}</strong>
+          </span>
         </div>
         <div className="workbench-topbar__status">
           <PersistenceStatus
@@ -1135,11 +1261,15 @@ function WorkbenchContent({
           />
           <span>
             <Coins aria-hidden="true" size={15} />
-            可用点数 <strong>{state.usage.availableCredits}</strong>
+            <span className="workbench-topbar__status-label">可用点数</span>
+            {' '}
+            <strong>{state.usage.availableCredits}</strong>
           </span>
           <span>
             <ListChecks aria-hidden="true" size={15} />
-            任务 <strong>{state.jobs.length}</strong>
+            <span className="workbench-topbar__status-label">任务</span>
+            {' '}
+            <strong>{state.jobs.length}</strong>
           </span>
         </div>
       </header>
@@ -1171,7 +1301,7 @@ function WorkbenchContent({
             fitView
             fitViewOptions={{ maxZoom: 1, padding: 0.16 }}
             maxZoom={1.8}
-            minZoom={0.3}
+            minZoom={CANVAS_MIN_ZOOM}
             nodes={graph.nodes}
             nodeTypes={workbenchNodeTypes}
             onConnectEnd={handleConnectEnd}
@@ -1184,11 +1314,15 @@ function WorkbenchContent({
               if (interaction.draftNode) cancelDraftNode();
             }}
           >
-            <Background color="#353840" gap={24} size={1} />
+            <Background color="#202b38" gap={32} size={1} />
             <MiniMap pannable zoomable />
             <Controls showInteractive={false} />
           </ReactFlow>
         </JobActionsContext.Provider>
+        <div aria-hidden="true" className="canvas-workflow-heading">
+          <strong>商品图生成流程</strong>
+          <small>输入素材 · 生成中 · {state.results.length} 个结果 · {state.results.filter((result) => result.reviewStatus === 'submitted').length} 个待审核</small>
+        </div>
         <MobileResultPreview
           onOpenExport={(resultId) => setExportResultId(resultId)}
           onOpenDetails={handleOpenDetails}
@@ -1508,6 +1642,22 @@ function parseCanvasNodeId(nodeId: string): { kind: CanvasNodeKind; id: string }
   const id = nodeId.slice(separatorIndex + 1);
   if (!id || (kind !== 'scene' && kind !== 'job' && kind !== 'result')) return null;
   return { kind, id };
+}
+
+function toFitViewPadding(padding: Record<ViewportEdge, number>) {
+  return {
+    top: `${padding.top}px`,
+    right: `${padding.right}px`,
+    bottom: `${padding.bottom}px`,
+    left: `${padding.left}px`,
+  } as const;
+}
+
+function getCanvasObstacleEdge(element: HTMLElement): ViewportEdge {
+  if (element.matches('.tool-palette')) return 'left';
+  if (element.matches('.task-tray, .result-compare-tray')) return 'bottom';
+  if (element.matches('.context-panel[data-placement="left"]')) return 'left';
+  return 'right';
 }
 
 function getDroppableNodeId(target: EventTarget): string {

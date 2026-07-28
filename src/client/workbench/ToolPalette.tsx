@@ -29,7 +29,7 @@ export const toolIcons: Record<TaskProfileId, LucideIcon> = {
 
 export function ToolPalette({ activeTool, onSelect }: ToolPaletteProps) {
   return (
-    <div className="tool-palette" aria-label="图片工具" role="toolbar">
+    <div className="tool-palette" aria-label="画布工具" role="toolbar">
       {taskProfiles.map((profile) => {
         const Icon = toolIcons[profile.id];
         return (

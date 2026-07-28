@@ -43,8 +43,6 @@ const nodeAliases: Record<TaskProfileId, string> = {
   upscale: 'upscale enhance resolution 超分 增强',
 };
 
-const nestedTools = new Set<TaskProfileId>(['generate', 'expand']);
-
 export function NodeTypePicker({ activeTool = 'generate', position, onClose, onSelect }: NodeTypePickerProps) {
   const [query, setQuery] = useState('');
   const visibleProfiles = useMemo(() => {
@@ -78,7 +76,7 @@ export function NodeTypePicker({ activeTool = 'generate', position, onClose, onS
             aria-label="搜索节点"
             autoComplete="off"
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索"
+            placeholder="搜索节点"
             type="search"
             value={query}
           />
@@ -112,8 +110,9 @@ export function NodeTypePicker({ activeTool = 'generate', position, onClose, onS
               </span>
               <span className="node-type-picker__copy">
                 <strong>{profile.label}</strong>
+                <small>{nodeDescriptions[profile.id]}</small>
               </span>
-              {nestedTools.has(profile.id) && <ChevronRight aria-hidden="true" className="node-type-picker__chevron" size={16} />}
+              <ChevronRight aria-hidden="true" className="node-type-picker__chevron" size={16} />
             </button>
           );
         })}

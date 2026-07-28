@@ -10,6 +10,7 @@ import './styles/soft-glass.css';
 import './styles/app-shell.css';
 import './styles/workbench-panels.css';
 import './styles/dialog-system.css';
+import './styles/workbench-layout.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
