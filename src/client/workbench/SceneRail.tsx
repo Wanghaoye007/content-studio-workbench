@@ -1,4 +1,4 @@
-import { PanelLeftClose, PanelLeftOpen, Search, Upload } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, Plus, Search } from 'lucide-react';
 import { useMemo, useState, type DragEvent } from 'react';
 import type { Asset, Scene, StudioState } from '../../shared/domain';
 import { getSceneTitle } from './graph';
@@ -28,15 +28,31 @@ export function SceneRail({
 
   return (
     <aside className={`scene-rail ${collapsed ? 'is-collapsed' : ''}`} aria-label="场景与素材">
-      <button
-        aria-label={collapsed ? '展开场景与素材栏' : '收起场景与素材栏'}
-        className="scene-rail__collapse"
-        onClick={onToggleCollapsed}
-        title={collapsed ? '展开场景与素材栏' : '收起场景与素材栏'}
-        type="button"
+      <header
+        aria-label={collapsed ? '素材栏控制' : '素材库概览'}
+        className="scene-rail__header"
+        role="banner"
       >
-        {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-      </button>
+        {!collapsed && (
+          <div>
+            <h2>{activeTab === 'assets' ? '素材库' : '场景'}</h2>
+            <p>
+              {activeTab === 'assets'
+                ? `已加载 ${state.assets.length} 个素材`
+                : `当前项目共 ${state.scenes.length} 个场景`}
+            </p>
+          </div>
+        )}
+        <button
+          aria-label={collapsed ? '展开场景与素材栏' : '收起场景与素材栏'}
+          className="scene-rail__collapse"
+          onClick={onToggleCollapsed}
+          title={collapsed ? '展开场景与素材栏' : '收起场景与素材栏'}
+          type="button"
+        >
+          {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+        </button>
+      </header>
 
       {!collapsed && (
         <div className="scene-rail__content">
@@ -58,6 +74,16 @@ export function SceneRail({
               素材
             </button>
           </div>
+
+          <button
+            aria-label="上传图片素材"
+            className="scene-rail__upload"
+            onClick={onUploadAsset}
+            type="button"
+          >
+            <Plus aria-hidden="true" size={15} />
+            <span>上传图片</span>
+          </button>
 
           {activeTab === 'scenes' ? (
             <div className="scene-list" role="tabpanel" aria-label="场景列表">
@@ -82,15 +108,6 @@ export function SceneRail({
             </div>
           ) : (
             <div className="asset-library" role="tabpanel" aria-label="素材库">
-              <button
-                aria-label="上传图片素材"
-                className="asset-library__upload"
-                onClick={onUploadAsset}
-                type="button"
-              >
-                <Upload aria-hidden="true" size={16} />
-                上传图片
-              </button>
               <label className="asset-search">
                 <span>搜索素材</span>
                 <Search size={15} />

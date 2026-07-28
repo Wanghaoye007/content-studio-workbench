@@ -1,59 +1,59 @@
 :root {
   color-scheme: dark;
-  font-family: "Manrope Variable", "Noto Sans SC Variable", "Noto Sans SC", sans-serif;
-  color: #f2f4f7;
-  background: #080a0d;
+  font-family: "Noto Sans SC Variable", "Noto Sans SC", "Manrope Variable", sans-serif;
+  color: #eff3f8;
+  background: #080b10;
 
-  --neutral-950: #07090c;
-  --neutral-900: #0b0e12;
-  --neutral-850: #10141a;
-  --neutral-800: #151a21;
-  --neutral-750: #1b212a;
-  --neutral-700: #242b35;
-  --neutral-650: #303946;
-  --neutral-500: #687384;
-  --neutral-400: #9099a8;
-  --neutral-300: #b9c0cc;
-  --neutral-100: #f2f4f7;
+  --neutral-950: #080b10;
+  --neutral-900: #0d1118;
+  --neutral-850: #121821;
+  --neutral-800: #18212c;
+  --neutral-750: #202b38;
+  --neutral-700: #2b3949;
+  --neutral-650: #435165;
+  --neutral-500: #657286;
+  --neutral-400: #8290a3;
+  --neutral-300: #b8c2cf;
+  --neutral-100: #eff3f8;
 
-  --canvas-0: #080a0d;
-  --canvas-1: #0d1014;
-  --surface-content: rgb(21 26 33 / 98%);
-  --surface-content-soft: rgb(27 33 42 / 92%);
-  --surface-input: rgb(18 23 29 / 92%);
-  --surface-hover: #1b212a;
-  --surface-selected: #242b35;
-  --surface-chrome: rgb(16 20 26 / 82%);
-  --surface-raised: rgb(27 33 42 / 84%);
-  --surface-glass: rgb(20 25 32 / 66%);
-  --surface-modal: rgb(20 25 32 / 95%);
-  --surface-canvas: #0b0e12;
-  --surface-panel: #15191f;
-  --surface-section: #1b2028;
+  --canvas-0: #080b10;
+  --canvas-1: #0d1118;
+  --surface-content: #202b38;
+  --surface-content-soft: #253241;
+  --surface-input: #080b10;
+  --surface-hover: #253241;
+  --surface-selected: #2b3949;
+  --surface-chrome: #121821;
+  --surface-raised: #18212c;
+  --surface-glass: rgb(24 33 44 / 94%);
+  --surface-modal: #2b3949;
+  --surface-canvas: #0d1118;
+  --surface-panel: #18212c;
+  --surface-section: #202b38;
 
-  --text-primary: #f2f4f7;
-  --text-secondary: #b9c0cc;
-  --text-tertiary: #9099a8;
-  --text-disabled: #687384;
+  --text-primary: #eff3f8;
+  --text-secondary: #b8c2cf;
+  --text-tertiary: #8290a3;
+  --text-disabled: #435165;
 
-  --stroke-subtle: rgb(255 255 255 / 6%);
-  --stroke-default: rgb(255 255 255 / 10%);
-  --stroke-strong: rgb(255 255 255 / 16%);
-  --stroke-focus: rgb(101 160 255 / 78%);
+  --stroke-subtle: #18212c;
+  --stroke-default: #2b3949;
+  --stroke-strong: #435165;
+  --stroke-focus: #356fd8;
 
-  --color-primary-foreground: #65a0ff;
-  --color-primary-solid: #2866d8;
-  --color-primary-solid-hover: #225cc6;
-  --color-primary-subtle: rgb(76 141 255 / 14%);
-  --color-success-foreground: #43c594;
+  --color-primary-foreground: #72a1f4;
+  --color-primary-solid: #356fd8;
+  --color-primary-solid-hover: #427fe8;
+  --color-primary-subtle: rgb(53 111 216 / 16%);
+  --color-success-foreground: #48c797;
   --color-success-solid: #1e7657;
   --color-success-solid-hover: #1a704f;
   --color-success-subtle: rgb(67 197 148 / 14%);
-  --color-warning-foreground: #f0b45a;
+  --color-warning-foreground: #e6ac4c;
   --color-warning-solid: #9a5b0b;
   --color-warning-solid-hover: #8e5207;
   --color-warning-subtle: rgb(240 180 90 / 14%);
-  --color-danger-foreground: #f06a6a;
+  --color-danger-foreground: #ed6a70;
   --color-danger-solid: #b7474b;
   --color-danger-solid-hover: #a73d42;
   --color-danger-subtle: rgb(240 106 106 / 14%);
@@ -79,8 +79,8 @@
   --radius-sm: 8px;
   --radius-control: 10px;
   --radius-md: 14px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
   --radius-pill: 999px;
   --radius-section: 12px;
   --radius-modal: 16px;
@@ -89,12 +89,12 @@
   --control-md: 48px;
 
   --shadow-contact: 0 6px 16px rgb(0 0 0 / 20%);
-  --shadow-raised: 0 12px 30px rgb(0 0 0 / 24%);
-  --shadow-floating: 0 18px 52px rgb(0 0 0 / 36%);
-  --shadow-modal: 0 28px 80px rgb(0 0 0 / 48%);
+  --shadow-raised: 0 8px 22px rgb(0 0 0 / 28%);
+  --shadow-floating: 0 20px 52px rgb(0 0 0 / 48%);
+  --shadow-modal: 0 28px 72px rgb(0 0 0 / 54%);
   --highlight-inset: inset 0 1px rgb(255 255 255 / 6%);
-  --ring-selected: 0 0 0 3px rgb(76 141 255 / 18%);
-  --ring-focus: 0 0 0 2px rgb(76 141 255 / 52%);
+  --ring-selected: 0 0 0 3px rgb(71 124 224 / 18%);
+  --ring-focus: 0 0 0 2px rgb(105 156 244 / 58%);
 
   --blur-chrome: 14px;
   --blur-panel: 20px;
@@ -145,8 +145,8 @@ button,
 input,
 select,
 textarea {
-  font-family: "Manrope Variable", "Noto Sans SC Variable", "Noto Sans SC", sans-serif;
-  font-variation-settings: "wght" 450;
+  font-family: "Noto Sans SC Variable", "Noto Sans SC", "Manrope Variable", sans-serif;
+  font-variation-settings: "wght" 400;
   letter-spacing: 0;
 }
 

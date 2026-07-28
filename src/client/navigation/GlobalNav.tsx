@@ -67,6 +67,7 @@ export function GlobalNav({
               type="button"
             >
               <Icon aria-hidden="true" size={18} />
+              <span>{item.label}</span>
             </button>
           );
         })}

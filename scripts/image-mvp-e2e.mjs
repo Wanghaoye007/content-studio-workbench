@@ -8,9 +8,11 @@ const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const chromeExecutable = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const evidenceDirectory = fileURLToPath(new URL('../docs/acceptance/evidence/', import.meta.url));
 const captureEvidence = process.env.CONTENT_STUDIO_E2E_SCREENSHOTS === '1';
+const appShellRoutes = ['首页', '项目', '素材库', '审核', '用量', '企业管理', '图片工作台'];
 const sourceImage = await readFile(fileURLToPath(
   new URL('../public/demo-assets/demo-product-source.png', import.meta.url),
 ));
+let activeStep = 'startup';
 const resultImage = await readFile(fileURLToPath(
   new URL('../public/demo-assets/demo-product-emerald.png', import.meta.url),
 ));
@@ -43,8 +45,48 @@ let browser;
 try {
   log('launch-browser');
   browser = await chromium.launch({ executablePath: chromeExecutable, headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
-  page.on('pageerror', (error) => process.stderr.write(`[image-mvp-e2e] page-error ${error.message}\n`));
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const browserErrors = [];
+  const httpFailures = [];
+  const requestFailures = [];
+  const resourceConsoleFailures = [];
+  const requestSteps = new WeakMap();
+  page.on('request', (request) => {
+    requestSteps.set(request, activeStep);
+  });
+  page.on('pageerror', (error) => {
+    browserErrors.push(`${activeStep} pageerror: ${error.message}`);
+  });
+  page.on('response', (response) => {
+    if (response.status() < 400) return;
+    const request = response.request();
+    httpFailures.push({
+      method: request.method(),
+      pathname: new URL(response.url()).pathname,
+      status: response.status(),
+      step: requestSteps.get(request) ?? activeStep,
+    });
+  });
+  page.on('requestfailed', (request) => {
+    requestFailures.push(
+      `${requestSteps.get(request) ?? activeStep} ${request.method()} ${new URL(request.url()).pathname}: ${request.failure()?.errorText ?? 'unknown'}`,
+    );
+  });
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const location = message.location();
+    const resourceStatus = message.text().match(
+      /^Failed to load resource: the server responded with a status of (\d+)/,
+    );
+    if (resourceStatus) {
+      const pathname = safePathname(location.url);
+      resourceConsoleFailures.push({ pathname, status: Number(resourceStatus[1]) });
+      return;
+    }
+    browserErrors.push(
+      `${activeStep} console: ${message.text()}${location.url ? ` @ ${location.url}` : ''}`,
+    );
+  });
   const api = createStatefulApi();
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -68,6 +110,18 @@ try {
   await page.getByLabel('邮箱').fill('creator@e2e.test');
   await page.getByLabel('密码').fill('E2E-only-password');
   await page.getByRole('button', { name: '继续' }).click();
+  await page.getByLabel('节点画布').waitFor();
+
+  log('app-shell-desktop-matrix');
+  await assertAppShellAcrossRoutes(page, { width: 1440, height: 900 }, 'desktop');
+  log('app-shell-wide-matrix');
+  await assertAppShellAcrossRoutes(page, { width: 1920, height: 1080 }, 'wide');
+  log('app-shell-tablet-matrix');
+  await assertAppShellAcrossRoutes(page, { width: 1024, height: 768 }, 'tablet');
+  log('app-shell-mobile-matrix');
+  await assertAppShellAcrossRoutes(page, { width: 390, height: 844 }, 'mobile');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: '图片工作台', exact: true }).click();
   await page.getByLabel('节点画布').waitFor();
 
   log('create-project');
@@ -137,6 +191,36 @@ try {
     if (!panel || !sourceNode) return false;
     return sourceNode.getBoundingClientRect().right <= panel.getBoundingClientRect().left - 12;
   });
+  const openPanelShell = await page.evaluate(() => {
+    const nav = globalThis.document.querySelector('.app-frame > .nav-rail');
+    const workspace = globalThis.document.querySelector('.app-frame > .workspace');
+    if (!nav || !workspace) return null;
+    const navRect = nav.getBoundingClientRect();
+    const workspaceRect = workspace.getBoundingClientRect();
+    return {
+      navLeft: navRect.left,
+      navRight: navRect.right,
+      navWidth: navRect.width,
+      workspaceLeft: workspaceRect.left,
+      workspaceRight: workspaceRect.right,
+      viewportWidth: globalThis.innerWidth,
+    };
+  });
+  if (
+    !openPanelShell
+    || Math.abs(openPanelShell.navRight - openPanelShell.viewportWidth) > 1
+    || Math.abs(openPanelShell.navWidth - 68) > 1
+    || Math.abs(openPanelShell.workspaceLeft) > 1
+    || Math.abs(openPanelShell.workspaceRight - openPanelShell.navLeft) > 1
+  ) {
+    throw new Error('右侧编辑面板打开后移动了全局 App Shell');
+  }
+  if (captureEvidence) {
+    await page.screenshot({
+      path: join(evidenceDirectory, 'app-shell-workbench-panel-desktop-2026-07-23.png'),
+      fullPage: true,
+    });
+  }
   if (captureEvidence) {
     await page.screenshot({
       path: join(evidenceDirectory, 'image-mvp-panel-generate-prompt-2026-07-23.png'),
@@ -203,6 +287,22 @@ try {
   await page.getByText('任务 02 · 超分').waitFor();
   if (api.submitCount !== 2) throw new Error(`任务提交数量异常：${api.submitCount}`);
 
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => new Promise((resolve) => {
+    globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve));
+  }));
+  await browser.close();
+  browser = undefined;
+
+  assertExpectedHttpFailures(httpFailures);
+  assertResourceConsoleFailuresAreAccountedFor(resourceConsoleFailures, httpFailures);
+  if (requestFailures.length > 0) {
+    throw new Error(`浏览器请求失败：${requestFailures.join(' | ')}`);
+  }
+  if (browserErrors.length > 0) {
+    throw new Error(`浏览器错误未清零：${browserErrors.join(' | ')}`);
+  }
+
   process.stdout.write(JSON.stringify({
     status: 'pass',
     project: '图片 MVP E2E',
@@ -213,6 +313,249 @@ try {
 } finally {
   await browser?.close();
   await new Promise((resolve) => server.close(resolve));
+}
+
+function safePathname(url) {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '';
+  }
+}
+
+function assertExpectedHttpFailures(failures) {
+  const expected = new Map([
+    ['login GET /api/auth/session 401', 1],
+    ['login GET /api/studio/state 404', 1],
+    ['create-project GET /api/studio/state 404', 1],
+  ]);
+  const actual = new Map();
+  for (const failure of failures) {
+    const key = `${failure.step} ${failure.method} ${failure.pathname} ${failure.status}`;
+    actual.set(key, (actual.get(key) ?? 0) + 1);
+  }
+  const unexpected = Array.from(actual.entries())
+    .filter(([key, count]) => !expected.has(key) || expected.get(key) !== count)
+    .map(([key, count]) => `${key} x${count}`);
+  const missing = Array.from(expected.entries())
+    .filter(([key, count]) => actual.get(key) !== count)
+    .map(([key, count]) => `${key} expected x${count}, actual x${actual.get(key) ?? 0}`);
+  if (unexpected.length > 0 || missing.length > 0) {
+    throw new Error(`HTTP 失败响应不符合预期：${[...unexpected, ...missing].join(' | ')}`);
+  }
+}
+
+function assertResourceConsoleFailuresAreAccountedFor(consoleFailures, responseFailures) {
+  const remainingResponses = new Map();
+  for (const failure of responseFailures) {
+    const key = `${failure.pathname} ${failure.status}`;
+    remainingResponses.set(key, (remainingResponses.get(key) ?? 0) + 1);
+  }
+  const unexplained = [];
+  for (const failure of consoleFailures) {
+    const key = `${failure.pathname} ${failure.status}`;
+    const remaining = remainingResponses.get(key) ?? 0;
+    if (remaining === 0) {
+      unexplained.push(key);
+      continue;
+    }
+    remainingResponses.set(key, remaining - 1);
+  }
+  if (unexplained.length > 0) {
+    throw new Error(
+      `存在无对应 HTTP 响应的资源错误：${unexplained.join(' | ')}`,
+    );
+  }
+}
+
+async function assertAppShellAcrossRoutes(page, viewport, mode) {
+  await page.setViewportSize(viewport);
+  let baselineNav;
+
+  for (const label of appShellRoutes) {
+    await page.getByRole('button', { name: label, exact: true }).click();
+    if (label === '图片工作台') {
+      await page.getByLabel('节点画布').waitFor();
+    } else {
+      await page.waitForFunction((expected) => (
+        globalThis.document.querySelector('.global-header h1')?.textContent?.trim() === expected
+      ), label);
+    }
+
+    const metrics = await page.evaluate(() => {
+      const frame = globalThis.document.querySelector('.app-frame');
+      const nav = globalThis.document.querySelector('.app-frame > .nav-rail');
+      const workspace = globalThis.document.querySelector('.app-frame > .workspace');
+      const activePanel = Array.from(globalThis.document.querySelectorAll('.workspace-panel'))
+        .find((element) => !element.hidden);
+      const header = activePanel?.querySelector('.global-header, .workbench-topbar');
+      const content = activePanel?.querySelector('.page-surface, .canvas-stage');
+      const active = nav?.querySelector('button[aria-current="page"]');
+      if (!frame || !nav || !workspace || !header || !content || !active) return null;
+      const toRect = (element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          left: rect.left,
+          width: rect.width,
+          height: rect.height,
+        };
+      };
+      const indicator = globalThis.getComputedStyle(active, '::before');
+      const navRect = nav.getBoundingClientRect();
+      const navHit = globalThis.document.elementFromPoint(
+        navRect.left + navRect.width / 2,
+        navRect.top + navRect.height / 2,
+      );
+      return {
+        frameClass: frame.className,
+        nav: toRect(nav),
+        workspace: toRect(workspace),
+        header: toRect(header),
+        content: toRect(content),
+        active: toRect(active),
+        indicator: {
+          width: Number.parseFloat(indicator.width),
+          height: Number.parseFloat(indicator.height),
+        },
+        viewport: { width: globalThis.innerWidth, height: globalThis.innerHeight },
+        documentWidth: globalThis.document.documentElement.scrollWidth,
+        navOwnsTopLayer: Boolean(navHit && nav.contains(navHit)),
+      };
+    });
+
+    if (!metrics) throw new Error(`${mode}/${label}: 缺少 App Shell 几何元素`);
+    if (metrics.frameClass !== 'app-frame') {
+      throw new Error(`${mode}/${label}: AppFrame 含页面专属类 ${metrics.frameClass}`);
+    }
+    if (Math.abs(metrics.header.height - 64) > 1) {
+      throw new Error(`${mode}/${label}: 一级页头不是 64px，实际 ${metrics.header.height}px`);
+    }
+    if (metrics.documentWidth > metrics.viewport.width + 1) {
+      throw new Error(`${mode}/${label}: 页面横向溢出`);
+    }
+    if (metrics.header.bottom > metrics.content.top + 1) {
+      throw new Error(`${mode}/${label}: 一级页头覆盖正文或画布`);
+    }
+    if (!metrics.navOwnsTopLayer) {
+      throw new Error(`${mode}/${label}: 页面内容或画布节点覆盖全局导航`);
+    }
+
+    const mobile = viewport.width < 768;
+    if (label === '图片工作台' && !mobile) {
+      await assertSelectedCanvasInteractionBounds(page, mode);
+    }
+    const minimumTarget = mobile ? 44 : 40;
+    if (metrics.active.width < minimumTarget || metrics.active.height < minimumTarget) {
+      throw new Error(`${mode}/${label}: 导航点击区小于 ${minimumTarget}px`);
+    }
+    if (
+      metrics.active.left < metrics.nav.left + 2
+      || metrics.active.right > metrics.nav.right - 2
+      || metrics.active.top < metrics.nav.top + 2
+      || metrics.active.bottom > metrics.nav.bottom - 2
+    ) {
+      throw new Error(`${mode}/${label}: 导航焦点安全区会被裁切`);
+    }
+    if (mobile) {
+      if (Math.abs(metrics.nav.top) > 1 || Math.abs(metrics.nav.left) > 1) {
+        throw new Error(`${mode}/${label}: 移动导航未固定在左上角`);
+      }
+      if (Math.abs(metrics.nav.width - viewport.width) > 1 || Math.abs(metrics.nav.height - 52) > 1) {
+        throw new Error(`${mode}/${label}: 移动导航尺寸不是 ${viewport.width}x52`);
+      }
+      if (Math.abs(metrics.workspace.top - 52) > 1 || metrics.nav.bottom > metrics.workspace.top + 1) {
+        throw new Error(`${mode}/${label}: 移动工作区起点或导航边界错误`);
+      }
+      if (Math.abs(metrics.indicator.height - 2) > 1 || metrics.indicator.width < 20) {
+        throw new Error(`${mode}/${label}: 移动激活指示器未固定在底边`);
+      }
+    } else {
+      if (Math.abs(metrics.nav.top) > 1 || Math.abs(metrics.nav.right - viewport.width) > 1) {
+        throw new Error(`${mode}/${label}: 桌面导航未固定在右上角`);
+      }
+      if (Math.abs(metrics.nav.width - 68) > 1 || Math.abs(metrics.nav.height - viewport.height) > 1) {
+        throw new Error(`${mode}/${label}: 桌面导航尺寸不是 68x${viewport.height}`);
+      }
+      if (Math.abs(metrics.workspace.left) > 1 || metrics.workspace.right > metrics.nav.left + 1) {
+        throw new Error(`${mode}/${label}: 桌面工作区终点或导航边界错误`);
+      }
+      if (Math.abs(metrics.indicator.width - 2) > 1 || metrics.indicator.height < 20) {
+        throw new Error(`${mode}/${label}: 桌面激活指示器未保持纵向`);
+      }
+    }
+
+    if (!baselineNav) {
+      baselineNav = metrics.nav;
+    } else {
+      for (const key of ['top', 'right', 'bottom', 'left', 'width', 'height']) {
+        if (Math.abs(metrics.nav[key] - baselineNav[key]) > 1) {
+          throw new Error(`${mode}/${label}: 页面切换导致导航 ${key} 改变`);
+        }
+      }
+    }
+
+    const screenshotName = ({
+      'desktop/首页': 'app-shell-secondary-desktop-2026-07-23.png',
+      'desktop/图片工作台': 'app-shell-workbench-desktop-2026-07-23.png',
+      'tablet/图片工作台': 'app-shell-workbench-tablet-2026-07-23.png',
+      'mobile/首页': 'app-shell-secondary-mobile-2026-07-23.png',
+      'mobile/图片工作台': 'app-shell-workbench-mobile-2026-07-23.png',
+    })[`${mode}/${label}`];
+    if (captureEvidence && screenshotName) {
+      await page.screenshot({ path: join(evidenceDirectory, screenshotName), fullPage: true });
+    }
+  }
+}
+
+async function assertSelectedCanvasInteractionBounds(page, mode) {
+  const margin = 16;
+  await page.waitForFunction((safeMargin) => {
+    const flow = globalThis.document.querySelector('.canvas-stage > .react-flow');
+    const card = globalThis.document.querySelector('.canvas-node.is-selected');
+    const node = card?.closest('.react-flow__node');
+    const handle = card?.querySelector('[aria-label="拖拽新增节点"]');
+    if (!flow || !node || !handle) return false;
+    const flowRect = flow.getBoundingClientRect();
+    return [node, handle].every((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.left >= flowRect.left + safeMargin
+        && rect.right <= flowRect.right - safeMargin
+        && rect.top >= flowRect.top + safeMargin
+        && rect.bottom <= flowRect.bottom - safeMargin;
+    });
+  }, margin, { timeout: 2_000 }).catch(() => undefined);
+  const metrics = await page.evaluate(() => {
+    const flow = globalThis.document.querySelector('.canvas-stage > .react-flow');
+    const card = globalThis.document.querySelector('.canvas-node.is-selected');
+    const node = card?.closest('.react-flow__node');
+    const handle = card?.querySelector('[aria-label="拖拽新增节点"]');
+    if (!flow || !node || !handle) return null;
+    const toRect = (element) => {
+      const rect = element.getBoundingClientRect();
+      return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left };
+    };
+    return {
+      flow: toRect(flow),
+      node: toRect(node),
+      handle: toRect(handle),
+    };
+  });
+  if (!metrics) throw new Error(`${mode}/图片工作台: 缺少选中节点或新增节点操作柄`);
+  for (const [name, rect] of [['选中节点', metrics.node], ['新增节点操作柄', metrics.handle]]) {
+    if (
+      rect.left < metrics.flow.left + margin
+      || rect.right > metrics.flow.right - margin
+      || rect.top < metrics.flow.top + margin
+      || rect.bottom > metrics.flow.bottom - margin
+    ) {
+      throw new Error(
+        `${mode}/图片工作台: ${name}超出画布安全区 ${JSON.stringify(metrics)}`,
+      );
+    }
+  }
 }
 
 async function exerciseToolPanelMatrix(page) {
@@ -252,7 +595,7 @@ async function exerciseToolPanelMatrix(page) {
   }
   await scrollPanel.getByRole('button', { name: '关闭参数面板' }).click();
 
-  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: '生成', exact: true }).click();
   const mobilePanel = page.getByRole('dialog', { name: '生成参数' });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -269,7 +612,7 @@ async function exerciseToolPanelMatrix(page) {
     });
   }
   await mobilePanel.getByRole('button', { name: '关闭参数面板' }).click();
-  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.setViewportSize({ width: 1440, height: 900 });
 }
 
 async function assertSelectedNodeMediaGeometry(page, imageName) {
@@ -279,33 +622,44 @@ async function assertSelectedNodeMediaGeometry(page, imageName) {
   const metrics = await node.evaluate((element) => {
     const header = element.querySelector(':scope > .canvas-node__header');
     const image = element.querySelector(':scope > img');
-    if (!header || !image) return null;
+    const footer = element.querySelector(':scope > .canvas-node__metadata');
+    if (!header || !image || !footer) return null;
     const nodeRect = element.getBoundingClientRect();
     const headerRect = header.getBoundingClientRect();
     const imageRect = image.getBoundingClientRect();
+    const footerRect = footer.getBoundingClientRect();
     const nodeStyle = globalThis.getComputedStyle(element);
     const headerStyle = globalThis.getComputedStyle(header);
-    const imageStyle = globalThis.getComputedStyle(image);
+    const footerStyle = globalThis.getComputedStyle(footer);
     return {
       node: {
         top: nodeRect.top,
         right: nodeRect.right,
         bottom: nodeRect.bottom,
         left: nodeRect.left,
+        radius: Number.parseFloat(nodeStyle.borderTopLeftRadius),
       },
       header: {
         top: headerRect.top,
         right: headerRect.right,
+        bottom: headerRect.bottom,
         left: headerRect.left,
         radiusLeft: Number.parseFloat(headerStyle.borderTopLeftRadius),
         radiusRight: Number.parseFloat(headerStyle.borderTopRightRadius),
       },
       image: {
+        top: imageRect.top,
         right: imageRect.right,
         bottom: imageRect.bottom,
         left: imageRect.left,
-        radiusLeft: Number.parseFloat(imageStyle.borderBottomLeftRadius),
-        radiusRight: Number.parseFloat(imageStyle.borderBottomRightRadius),
+      },
+      footer: {
+        top: footerRect.top,
+        right: footerRect.right,
+        bottom: footerRect.bottom,
+        left: footerRect.left,
+        radiusLeft: Number.parseFloat(footerStyle.borderBottomLeftRadius),
+        radiusRight: Number.parseFloat(footerStyle.borderBottomRightRadius),
       },
       border: {
         top: Number.parseFloat(nodeStyle.borderTopWidth),
@@ -317,7 +671,7 @@ async function assertSelectedNodeMediaGeometry(page, imageName) {
     };
   });
 
-  if (!metrics) throw new Error('选中图片节点缺少标题或图片视觉层');
+  if (!metrics) throw new Error('选中图片节点缺少标题、图片或操作区视觉层');
   if (metrics.overflow !== 'visible') throw new Error('选中节点的外置操作控件会被裁切');
   const tolerance = 0.5;
   if (
@@ -330,15 +684,20 @@ async function assertSelectedNodeMediaGeometry(page, imageName) {
   if (
     metrics.image.left < metrics.node.left + metrics.border.left - tolerance
     || metrics.image.right > metrics.node.right - metrics.border.right + tolerance
-    || metrics.image.bottom > metrics.node.bottom - metrics.border.bottom + tolerance
+    || metrics.header.bottom > metrics.image.top + tolerance
+    || metrics.image.bottom > metrics.footer.top + tolerance
+    || metrics.footer.left < metrics.node.left + metrics.border.left - tolerance
+    || metrics.footer.right > metrics.node.right - metrics.border.right + tolerance
+    || metrics.footer.bottom > metrics.node.bottom - metrics.border.bottom + tolerance
   ) {
-    throw new Error('选中节点图片越过节点内容边界');
+    throw new Error(`选中节点图片或操作区越过稳定内容边界: ${JSON.stringify(metrics)}`);
   }
-  if (metrics.header.radiusLeft < 20 || metrics.header.radiusRight < 20) {
+  const minimumInnerRadius = Math.max(0, metrics.node.radius - 1.5);
+  if (metrics.header.radiusLeft < minimumInnerRadius || metrics.header.radiusRight < minimumInnerRadius) {
     throw new Error('选中节点标题未遵循顶部圆角安全区');
   }
-  if (metrics.image.radiusLeft < 20 || metrics.image.radiusRight < 20) {
-    throw new Error('选中节点图片未遵循底部圆角安全区');
+  if (metrics.footer.radiusLeft < minimumInnerRadius || metrics.footer.radiusRight < minimumInnerRadius) {
+    throw new Error('选中节点操作区未遵循底部圆角安全区');
   }
 }
 
@@ -465,6 +824,12 @@ function createStatefulApi() {
         projects.unshift(created);
         return route.fulfill({ status: 201, json: { project: created } });
       }
+      if (pathname === '/api/organization/invitations' && method === 'GET') {
+        return route.fulfill({ status: 200, json: { invitations: [] } });
+      }
+      if (pathname === '/api/organization/members' && method === 'GET') {
+        return route.fulfill({ status: 200, json: { members: [] } });
+      }
       if (pathname === '/api/studio/state' && method === 'GET') {
         const snapshot = snapshots.get(activeProjectId);
         return snapshot
@@ -559,5 +924,6 @@ function mimeType(pathname) {
 }
 
 function log(step) {
+  activeStep = step;
   process.stdout.write(`[image-mvp-e2e] ${step}\n`);
 }

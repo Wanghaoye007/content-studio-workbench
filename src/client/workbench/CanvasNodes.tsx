@@ -313,7 +313,7 @@ function CreationHandle({
   const safeZoom = zoom > 0 ? zoom : 1;
   const createHandleStyle = {
     '--node-create-size': `${44 / safeZoom}px`,
-    '--node-create-visual-size': `${36 / safeZoom}px`,
+    '--node-create-visual-size': `${40 / safeZoom}px`,
   } as CSSProperties;
 
   return (

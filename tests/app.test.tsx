@@ -216,6 +216,26 @@ describe('Content Studio 中文应用框架', () => {
     expect(screen.getByRole('button', { name: '图片工作台' })).toBeInTheDocument();
   });
 
+  it('所有一级页面共享同一个全局导航和应用骨架', async () => {
+    await renderApp();
+    const frame = document.querySelector<HTMLElement>('.app-frame');
+    const nav = screen.getByRole('navigation', { name: '主导航' }).closest('.nav-rail');
+    expect(frame).toBeTruthy();
+    expect(nav).toBeTruthy();
+    expect(frame).not.toHaveClass('is-workbench');
+    expect(frame?.firstElementChild).toBe(nav);
+
+    for (const label of ['首页', '项目', '素材库', '审核', '用量', '企业管理', '图片工作台']) {
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-current', 'page');
+      });
+      expect(document.querySelector('.app-frame')).toBe(frame);
+      expect(screen.getByRole('navigation', { name: '主导航' }).closest('.nav-rail')).toBe(nav);
+      expect(frame).not.toHaveClass('is-workbench');
+    }
+  });
+
   it('从素材库上传图片并保存为可复用素材', async () => {
     await renderApp();
     fireEvent.click(screen.getByRole('button', { name: '素材库' }));

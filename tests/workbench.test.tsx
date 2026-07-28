@@ -373,6 +373,26 @@ describe('workbench canvas', () => {
     expect(screen.queryByRole('button', { name: /Directional Light场景/ })).not.toBeInTheDocument();
   });
 
+  it('gives the asset rail a compact title, count, and colocated collapse control', () => {
+    const state = initialStudioState();
+
+    render(
+      <SceneRail
+        collapsed={false}
+        onSelectScene={vi.fn()}
+        onToggleCollapsed={vi.fn()}
+        state={state}
+      />,
+    );
+
+    const rail = screen.getByRole('complementary', { name: '场景与素材' });
+    const header = within(rail).getByRole('banner', { name: '素材库概览' });
+
+    expect(within(header).getByRole('heading', { name: '素材库' })).toBeInTheDocument();
+    expect(header).toHaveTextContent(`已加载 ${state.assets.length} 个素材`);
+    expect(within(header).getByRole('button', { name: '收起场景与素材栏' })).toBeInTheDocument();
+  });
+
   it('provides Chinese labels for canvas node states', () => {
     expect(getJobStatusLabel('preflight')).toBe('预检中');
     expect(getJobStatusLabel('queued')).toBe('等待中');
@@ -418,7 +438,7 @@ describe('workbench canvas', () => {
     const handle = screen.getByRole('button', { name: '拖拽新增节点' });
     expect(handle).toHaveClass('node-create-handle');
     expect(handle.style.getPropertyValue('--node-create-size')).toBe('44px');
-    expect(handle.style.getPropertyValue('--node-create-visual-size')).toBe('36px');
+    expect(handle.style.getPropertyValue('--node-create-visual-size')).toBe('40px');
     expect(reactFlowMocks.updateNodeInternals).toHaveBeenCalledWith('scene:scene-source');
     fireEvent.keyDown(handle, { key: 'Enter' });
     expect(onCreateNode).toHaveBeenCalledWith('scene:scene-source');
