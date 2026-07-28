@@ -75,7 +75,12 @@ export function SceneRail({
             </button>
           </div>
 
-          <button className="scene-rail__upload" onClick={onUploadAsset} type="button">
+          <button
+            aria-label="上传图片素材"
+            className="scene-rail__upload"
+            onClick={onUploadAsset}
+            type="button"
+          >
             <Plus aria-hidden="true" size={15} />
             <span>上传图片</span>
           </button>
