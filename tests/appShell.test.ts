@@ -37,12 +37,20 @@ describe('global app shell stylesheet contract', () => {
 
     expect(frameBody).toMatch(/(?:^|;)\s*height\s*:\s*100dvh/);
     expect(frameBody).toMatch(
-      /grid-template-columns:\s*var\(--app-nav-size\) minmax\(0, 1fr\)/,
+      /grid-template-columns:\s*minmax\(0, 1fr\) var\(--app-nav-size\)/,
     );
     expect(desktopNavBody).toMatch(
-      /grid-column:\s*1;[\s\S]*grid-row:\s*1;[\s\S]*width:\s*var\(--app-nav-size\)[\s\S]*(?:^|;)\s*height\s*:\s*100dvh/,
+      /grid-column:\s*2;[\s\S]*grid-row:\s*1;[\s\S]*width:\s*var\(--app-nav-size\)[\s\S]*(?:^|;)\s*height\s*:\s*100dvh/,
     );
-    expect(ruleBodies(shell, '.app-frame > .workspace').join('\n')).toMatch(/grid-column:\s*2/);
+    expect(ruleBodies(shell, '.app-frame > .workspace').join('\n')).toMatch(/grid-column:\s*1/);
+    expect(ruleBodies(shell, '.app-frame > .workspace').join('\n')).toMatch(/position:\s*relative/);
+    const panelBody = ruleBodies(shell, '.workspace-panel').join('\n');
+    const hiddenPanelBody = ruleBodies(shell, '.workspace-panel[hidden]').join('\n');
+    expect(panelBody).toMatch(/position:\s*absolute/);
+    expect(panelBody).toMatch(/inset:\s*0/);
+    expect(hiddenPanelBody).toMatch(/display:\s*block !important/);
+    expect(hiddenPanelBody).toMatch(/visibility:\s*hidden/);
+    expect(hiddenPanelBody).toMatch(/pointer-events:\s*none/);
     expect(workbenchBodies).toHaveLength(1);
     expect(workbenchBodies[0]).toMatch(/(?:^|;)\s*width\s*:\s*100%;/);
     expect(workbenchBodies[0]).toMatch(/(?:^|;)\s*height\s*:\s*100%;/);
@@ -120,6 +128,7 @@ describe('global app shell stylesheet contract', () => {
     ].join('\n');
 
     expect(legacy).not.toContain('.app-frame.is-workbench');
+    expect(read('src/client/styles/workbench-layout.css')).not.toContain('.app-frame.is-workbench');
     for (const selector of ['.app-frame', '.nav-rail', '.global-header', '.workbench-topbar']) {
       for (const body of ruleBodies(legacy, selector)) {
         expect(body).not.toMatch(/(?:^|;)\s*(?:grid-column|grid-row|grid-template-(?:columns|rows)|(?:min-|max-)?width|(?:min-height|height|max-height))\s*:/);

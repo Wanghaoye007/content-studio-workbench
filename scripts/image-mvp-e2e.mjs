@@ -45,7 +45,7 @@ let browser;
 try {
   log('launch-browser');
   browser = await chromium.launch({ executablePath: chromeExecutable, headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const browserErrors = [];
   const httpFailures = [];
   const requestFailures = [];
@@ -113,12 +113,14 @@ try {
   await page.getByLabel('节点画布').waitFor();
 
   log('app-shell-desktop-matrix');
-  await assertAppShellAcrossRoutes(page, { width: 1440, height: 960 }, 'desktop');
+  await assertAppShellAcrossRoutes(page, { width: 1440, height: 900 }, 'desktop');
+  log('app-shell-wide-matrix');
+  await assertAppShellAcrossRoutes(page, { width: 1920, height: 1080 }, 'wide');
   log('app-shell-tablet-matrix');
   await assertAppShellAcrossRoutes(page, { width: 1024, height: 768 }, 'tablet');
   log('app-shell-mobile-matrix');
   await assertAppShellAcrossRoutes(page, { width: 390, height: 844 }, 'mobile');
-  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: '图片工作台', exact: true }).click();
   await page.getByLabel('节点画布').waitFor();
 
@@ -197,15 +199,19 @@ try {
     const workspaceRect = workspace.getBoundingClientRect();
     return {
       navLeft: navRect.left,
+      navRight: navRect.right,
       navWidth: navRect.width,
       workspaceLeft: workspaceRect.left,
+      workspaceRight: workspaceRect.right,
+      viewportWidth: globalThis.innerWidth,
     };
   });
   if (
     !openPanelShell
-    || Math.abs(openPanelShell.navLeft) > 1
+    || Math.abs(openPanelShell.navRight - openPanelShell.viewportWidth) > 1
     || Math.abs(openPanelShell.navWidth - 68) > 1
-    || Math.abs(openPanelShell.workspaceLeft - 68) > 1
+    || Math.abs(openPanelShell.workspaceLeft) > 1
+    || Math.abs(openPanelShell.workspaceRight - openPanelShell.navLeft) > 1
   ) {
     throw new Error('右侧编辑面板打开后移动了全局 App Shell');
   }
@@ -467,17 +473,17 @@ async function assertAppShellAcrossRoutes(page, viewport, mode) {
         throw new Error(`${mode}/${label}: 移动激活指示器未固定在底边`);
       }
     } else {
-      if (Math.abs(metrics.nav.top) > 1 || Math.abs(metrics.nav.left) > 1) {
-        throw new Error(`${mode}/${label}: 桌面导航未固定在左上角`);
+      if (Math.abs(metrics.nav.top) > 1 || Math.abs(metrics.nav.right - viewport.width) > 1) {
+        throw new Error(`${mode}/${label}: 桌面导航未固定在右上角`);
       }
       if (Math.abs(metrics.nav.width - 68) > 1 || Math.abs(metrics.nav.height - viewport.height) > 1) {
         throw new Error(`${mode}/${label}: 桌面导航尺寸不是 68x${viewport.height}`);
       }
-      if (Math.abs(metrics.workspace.left - 68) > 1 || metrics.nav.right > metrics.workspace.left + 1) {
-        throw new Error(`${mode}/${label}: 桌面工作区起点或导航边界错误`);
+      if (Math.abs(metrics.workspace.left) > 1 || metrics.workspace.right > metrics.nav.left + 1) {
+        throw new Error(`${mode}/${label}: 桌面工作区终点或导航边界错误`);
       }
       if (Math.abs(metrics.indicator.width - 2) > 1 || metrics.indicator.height < 20) {
-        throw new Error(`${mode}/${label}: 桌面激活指示器未固定在左边`);
+        throw new Error(`${mode}/${label}: 桌面激活指示器未保持纵向`);
       }
     }
 
@@ -589,7 +595,7 @@ async function exerciseToolPanelMatrix(page) {
   }
   await scrollPanel.getByRole('button', { name: '关闭参数面板' }).click();
 
-  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: '生成', exact: true }).click();
   const mobilePanel = page.getByRole('dialog', { name: '生成参数' });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -606,7 +612,7 @@ async function exerciseToolPanelMatrix(page) {
     });
   }
   await mobilePanel.getByRole('button', { name: '关闭参数面板' }).click();
-  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.setViewportSize({ width: 1440, height: 900 });
 }
 
 async function assertSelectedNodeMediaGeometry(page, imageName) {
@@ -616,33 +622,44 @@ async function assertSelectedNodeMediaGeometry(page, imageName) {
   const metrics = await node.evaluate((element) => {
     const header = element.querySelector(':scope > .canvas-node__header');
     const image = element.querySelector(':scope > img');
-    if (!header || !image) return null;
+    const footer = element.querySelector(':scope > .canvas-node__metadata');
+    if (!header || !image || !footer) return null;
     const nodeRect = element.getBoundingClientRect();
     const headerRect = header.getBoundingClientRect();
     const imageRect = image.getBoundingClientRect();
+    const footerRect = footer.getBoundingClientRect();
     const nodeStyle = globalThis.getComputedStyle(element);
     const headerStyle = globalThis.getComputedStyle(header);
-    const imageStyle = globalThis.getComputedStyle(image);
+    const footerStyle = globalThis.getComputedStyle(footer);
     return {
       node: {
         top: nodeRect.top,
         right: nodeRect.right,
         bottom: nodeRect.bottom,
         left: nodeRect.left,
+        radius: Number.parseFloat(nodeStyle.borderTopLeftRadius),
       },
       header: {
         top: headerRect.top,
         right: headerRect.right,
+        bottom: headerRect.bottom,
         left: headerRect.left,
         radiusLeft: Number.parseFloat(headerStyle.borderTopLeftRadius),
         radiusRight: Number.parseFloat(headerStyle.borderTopRightRadius),
       },
       image: {
+        top: imageRect.top,
         right: imageRect.right,
         bottom: imageRect.bottom,
         left: imageRect.left,
-        radiusLeft: Number.parseFloat(imageStyle.borderBottomLeftRadius),
-        radiusRight: Number.parseFloat(imageStyle.borderBottomRightRadius),
+      },
+      footer: {
+        top: footerRect.top,
+        right: footerRect.right,
+        bottom: footerRect.bottom,
+        left: footerRect.left,
+        radiusLeft: Number.parseFloat(footerStyle.borderBottomLeftRadius),
+        radiusRight: Number.parseFloat(footerStyle.borderBottomRightRadius),
       },
       border: {
         top: Number.parseFloat(nodeStyle.borderTopWidth),
@@ -654,7 +671,7 @@ async function assertSelectedNodeMediaGeometry(page, imageName) {
     };
   });
 
-  if (!metrics) throw new Error('选中图片节点缺少标题或图片视觉层');
+  if (!metrics) throw new Error('选中图片节点缺少标题、图片或操作区视觉层');
   if (metrics.overflow !== 'visible') throw new Error('选中节点的外置操作控件会被裁切');
   const tolerance = 0.5;
   if (
@@ -667,15 +684,20 @@ async function assertSelectedNodeMediaGeometry(page, imageName) {
   if (
     metrics.image.left < metrics.node.left + metrics.border.left - tolerance
     || metrics.image.right > metrics.node.right - metrics.border.right + tolerance
-    || metrics.image.bottom > metrics.node.bottom - metrics.border.bottom + tolerance
+    || metrics.header.bottom > metrics.image.top + tolerance
+    || metrics.image.bottom > metrics.footer.top + tolerance
+    || metrics.footer.left < metrics.node.left + metrics.border.left - tolerance
+    || metrics.footer.right > metrics.node.right - metrics.border.right + tolerance
+    || metrics.footer.bottom > metrics.node.bottom - metrics.border.bottom + tolerance
   ) {
-    throw new Error('选中节点图片越过节点内容边界');
+    throw new Error(`选中节点图片或操作区越过稳定内容边界: ${JSON.stringify(metrics)}`);
   }
-  if (metrics.header.radiusLeft < 20 || metrics.header.radiusRight < 20) {
+  const minimumInnerRadius = Math.max(0, metrics.node.radius - 1.5);
+  if (metrics.header.radiusLeft < minimumInnerRadius || metrics.header.radiusRight < minimumInnerRadius) {
     throw new Error('选中节点标题未遵循顶部圆角安全区');
   }
-  if (metrics.image.radiusLeft < 20 || metrics.image.radiusRight < 20) {
-    throw new Error('选中节点图片未遵循底部圆角安全区');
+  if (metrics.footer.radiusLeft < minimumInnerRadius || metrics.footer.radiusRight < minimumInnerRadius) {
+    throw new Error('选中节点操作区未遵循底部圆角安全区');
   }
 }
 

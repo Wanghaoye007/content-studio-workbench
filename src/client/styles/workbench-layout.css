@@ -1,8 +1,8 @@
 /* Workbench layout system: geometry, hierarchy, and canvas-safe component templates. */
 
 :root {
-  --workbench-topbar-height: 56px;
-  --workbench-global-nav-width: 72px;
+  --workbench-topbar-height: var(--app-header-size);
+  --workbench-global-nav-width: var(--app-nav-size);
   --workbench-asset-panel-width: 248px;
   --workbench-asset-panel-collapsed-width: 48px;
   --workbench-toolbar-width: 56px;
@@ -12,6 +12,9 @@
   --workbench-node-height: 250px;
   --workbench-node-header-height: 36px;
   --workbench-node-footer-height: 44px;
+  --workbench-node-media-height: calc(
+    var(--workbench-node-height) - var(--workbench-node-header-height) - var(--workbench-node-footer-height) - 2px
+  );
   --workbench-node-radius: 14px;
   --workbench-layer-canvas: 1;
   --workbench-layer-toolbar: 20;
@@ -56,18 +59,18 @@
 }
 
 @media (min-width: 768px) {
-  .app-frame.is-workbench {
+  .app-frame {
     grid-template-columns: minmax(0, 1fr) var(--workbench-global-nav-width);
     background: var(--neutral-950);
   }
 
-  .app-frame.is-workbench > .workspace {
+  .app-frame > .workspace {
     grid-column: 1;
     grid-row: 1;
     min-width: 0;
   }
 
-  .app-frame.is-workbench > .nav-rail {
+  .app-frame > .nav-rail {
     grid-column: 2;
     grid-row: 1;
     width: var(--workbench-global-nav-width);
@@ -81,7 +84,7 @@
     backdrop-filter: none;
   }
 
-  .app-frame.is-workbench > .nav-rail .brand-mark {
+  .app-frame > .nav-rail .brand-mark {
     width: 48px;
     height: 42px;
     flex: 0 0 42px;
@@ -92,7 +95,7 @@
     box-shadow: none;
   }
 
-  .app-frame.is-workbench > .nav-rail .brand-mark > span {
+  .app-frame > .nav-rail .brand-mark > span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -100,12 +103,12 @@
     clip-path: inset(50%);
   }
 
-  .app-frame.is-workbench > .nav-rail nav {
+  .app-frame > .nav-rail nav {
     display: grid;
     gap: var(--space-1);
   }
 
-  .app-frame.is-workbench > .nav-rail nav button {
+  .app-frame > .nav-rail nav button {
     position: relative;
     width: 56px;
     height: 52px;
@@ -122,7 +125,7 @@
     line-height: 14px;
   }
 
-  .app-frame.is-workbench > .nav-rail nav button::before {
+  .app-frame > .nav-rail nav button::before {
     top: 10px;
     right: auto;
     bottom: 10px;
@@ -130,45 +133,45 @@
     width: 3px;
   }
 
-  .app-frame.is-workbench > .nav-rail nav button > span {
+  .app-frame > .nav-rail nav button > span {
     max-width: 54px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .app-frame.is-workbench > .nav-rail nav button:hover {
+  .app-frame > .nav-rail nav button:hover {
     color: var(--text-secondary);
     background: var(--surface-hover);
     transform: none;
   }
 
-  .app-frame.is-workbench > .nav-rail nav button.is-active {
+  .app-frame > .nav-rail nav button.is-active {
     color: var(--text-primary);
     background: var(--surface-selected);
     box-shadow: none;
   }
 
-  .app-frame.is-workbench > .nav-rail nav button.is-active > svg {
+  .app-frame > .nav-rail nav button.is-active > svg {
     color: var(--color-primary-foreground);
   }
 
-  .app-frame.is-workbench > .nav-rail nav button.is-active::before {
+  .app-frame > .nav-rail nav button.is-active::before {
     background: var(--color-primary-foreground);
     box-shadow: none;
   }
 
-  .app-frame.is-workbench > .nav-rail .tenant-block {
+  .app-frame > .nav-rail .tenant-block {
     margin-top: auto;
     justify-content: center;
     padding: 0;
   }
 
-  .app-frame.is-workbench > .nav-rail .tenant-block > div {
+  .app-frame > .nav-rail .tenant-block > div {
     display: none;
   }
 
-  .app-frame.is-workbench > .nav-rail .tenant-block > button {
+  .app-frame > .nav-rail .tenant-block > button {
     width: 44px;
     height: 44px;
     border-radius: var(--radius-control);
@@ -189,17 +192,15 @@
   }
 
   .workbench-topbar {
-    position: fixed;
+    position: relative;
     z-index: var(--workbench-layer-topbar);
-    top: 0;
-    left: 0;
-    width: 100vw;
+    width: auto;
     box-sizing: border-box;
     height: var(--workbench-topbar-height);
     display: flex;
     align-items: center;
     gap: var(--space-4);
-    padding: 0 88px 0 16px;
+    padding: 0 16px;
     overflow: visible;
     border-bottom: 1px solid var(--stroke-default);
     background: var(--surface-chrome);
@@ -250,7 +251,7 @@
   .workbench-topbar__project {
     position: fixed;
     z-index: calc(var(--workbench-layer-topbar) + 1);
-    top: 8px;
+    top: 12px;
     left: 50vw;
     width: min(396px, 38vw);
     height: 40px;
@@ -794,7 +795,7 @@
 .result-node {
   grid-template-rows:
     var(--workbench-node-header-height)
-    calc(var(--workbench-node-height) - var(--workbench-node-header-height) - var(--workbench-node-footer-height))
+    var(--workbench-node-media-height)
     var(--workbench-node-footer-height);
 }
 
@@ -802,7 +803,7 @@
 .scene-node__empty,
 .result-node > img {
   width: 100%;
-  height: calc(var(--workbench-node-height) - var(--workbench-node-header-height) - var(--workbench-node-footer-height));
+  height: var(--workbench-node-media-height);
   grid-row: 2;
   max-width: 100%;
   overflow: clip;
@@ -814,7 +815,7 @@
 .job-node__scrim {
   top: var(--workbench-node-header-height);
   width: 100%;
-  height: calc(var(--workbench-node-height) - var(--workbench-node-header-height) - var(--workbench-node-footer-height));
+  height: var(--workbench-node-media-height);
 }
 
 .job-node__preview {
@@ -1151,18 +1152,18 @@
 
 @media (min-width: 768px) and (max-width: 1199px) {
   :root {
-    --workbench-global-nav-width: 68px;
+    --workbench-global-nav-width: var(--app-nav-size);
     --workbench-asset-panel-width: 232px;
     --workbench-toolbar-width: 56px;
   }
 
-  .app-frame.is-workbench > .nav-rail {
+  .app-frame > .nav-rail {
     padding-right: 4px;
     padding-left: 4px;
   }
 
-  .app-frame.is-workbench > .nav-rail .brand-mark,
-  .app-frame.is-workbench > .nav-rail nav button {
+  .app-frame > .nav-rail .brand-mark,
+  .app-frame > .nav-rail nav button {
     width: 56px;
   }
 
